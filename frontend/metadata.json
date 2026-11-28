@@ -1,0 +1,6 @@
+{
+  "name": "DEE-Go — Sahara Deliveries",
+  "description": "Multi-role delivery management platform featuring Sahara Deliveries operations, sender & receiver portals, and an installable courier PWA.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
