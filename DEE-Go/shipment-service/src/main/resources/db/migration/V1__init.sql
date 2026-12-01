@@ -1,0 +1,27 @@
+CREATE TABLE shipment (
+  id                 BIGINT PRIMARY KEY AUTO_INCREMENT,
+  tracking_no        VARCHAR(32)  NOT NULL UNIQUE,
+  organization_id    BIGINT       NOT NULL,
+  customer_user_id   BIGINT       NULL,
+  external_order_no  VARCHAR(64)  NULL,
+  status             VARCHAR(32)  NOT NULL, -- CREATED|AT_WAREHOUSE|SORTED|OUT_FOR_DELIVERY|DELIVERED|FAILED|RESCHEDULED|DELAYED
+  sender_name        VARCHAR(128) NOT NULL,
+  sender_phone       VARCHAR(32)  NULL,
+  sender_address     VARCHAR(255) NOT NULL,
+  recipient_name     VARCHAR(128) NOT NULL,
+  recipient_phone    VARCHAR(32)  NOT NULL,
+  recipient_address  VARCHAR(255) NOT NULL,
+  recipient_lat      DECIMAL(10,7) NULL,
+  recipient_lng      DECIMAL(10,7) NULL,
+  warehouse_id       BIGINT       NULL,
+  weight_kg          DECIMAL(8,2) NULL,
+  notes              VARCHAR(512) NULL,
+  promised_start     DATETIME(3)  NULL,
+  promised_end       DATETIME(3)  NULL,
+  current_eta        DATETIME(3)  NULL,
+  label_url          VARCHAR(512) NULL,
+  created_at         DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at         DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  KEY idx_org_status (organization_id, status),
+  KEY idx_customer (customer_user_id)
+);
