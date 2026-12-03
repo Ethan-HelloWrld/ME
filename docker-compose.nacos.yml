@@ -1,0 +1,16 @@
+# DEE-Go Nacos — run from ~/Desktop/ME:
+#   docker compose -f docker-compose.nacos.yml up -d
+
+services:
+  nacos:
+    image: nacos/nacos-server:v2.4.3
+    container_name: deego-nacos
+    environment:
+      MODE: standalone
+      NACOS_AUTH_ENABLE: "false"
+      JVM_XMS: 256m
+      JVM_XMX: 512m
+    ports:
+      - "8848:8848"
+      - "9848:9848"
+    restart: unless-stopped

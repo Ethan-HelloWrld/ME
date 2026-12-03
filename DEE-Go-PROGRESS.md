@@ -1,0 +1,159 @@
+# DEE-Go — Build Progress Log
+
+Living notes for the team. Newest updates at the top of each section where useful; dated entries go under **Changelog**.
+
+**Product:** DEE-Go  
+**Repo:** `Desktop/ME`  
+**Backend:** `ME/DEE-Go`  
+**Frontend:** `ME/frontend`  
+
+Related docs:
+
+- [DEE-Go-Project-Brief.md](./DEE-Go-Project-Brief.md) — architecture & backend plan  
+- [DEE-Go-Frontend-Vision.md](./DEE-Go-Frontend-Vision.md) — UI / product feel  
+
+---
+
+## Changelog
+
+### 2026-12-03 19:57 (UTC+8) — `user-service` auth works end-to-end
+
+**Status:** Phase 1 (identity) is working on a local Homebrew MySQL.
+
+**Verified**
+
+- MySQL running via Homebrew (`brew services`); local login as `root` works  
+- `user-service` starts on port **8081**  
+- Actuator health returns **`UP`**  
+- `POST /auth/register` creates user + organization and returns a JWT  
+- Flyway SQL was applied (tables in `user_db`); Boot 4 was not auto-running bare Flyway until tables were created / starter adjusted  
+
+**What’s in `user-service` now**
+
+| Area | Done |
+|---|---|
+| Package layout | `com.deego.user` (controller, service, domain, dto, mapper, security, config) |
+| Register / login | `AuthController` → `AuthService` |
+| Password hashing | BCrypt |
+| JWT | `JwtService` (jjwt 0.12.x) |
+| Persistence | MyBatis-Plus mappers + manual `MybatisPlusConfig` (`SqlSessionFactory`) |
+| Schema | `V1__init.sql` — `organization`, `app_user`, `organization_member`, `api_client`, `refresh_token` |
+| Security | `/auth/**` and health permitted; CSRF/form/httpBasic off; stateless |
+| Config | Single `application.properties` (port, datasource, Flyway, JWT) |
+
+**Decisions / notes from this stretch**
+
+- GroupId **`com.deego`**; services live under folder **`DEE-Go/`**  
+- Initializr used **Spring Boot 4.2.0** — works for local auth, but **Spring Cloud Alibaba 2023.x does not match** Boot 4 / Cloud 2026. Nacos/load balancing deferred until stack alignment or a Boot 3.x line  
+- Docker Hub pulls for Nacos failed earlier (network `EOF`) — skipped Docker for now; local MySQL is fine for development; production will only change JDBC host/credentials  
+- POM lesson: JWT / MyBatis-Plus must sit under `<dependencies>`, not only `<dependencyManagement>`  
+- Package lesson: folders `com/deego/user` must match `package com.deego.user...` (not `user_service`)  
+- MyBatis-Plus Boot 3 starter does not auto-wire cleanly on Boot 4 → manual `MybatisPlusConfig`  
+- Flyway: tables missing caused register `500` while health could still be `UP`; apply migrations / use `spring-boot-starter-flyway` going forward  
+
+**How to smoke-test (current)**
+
+```bash
+curl -s http://localhost:8081/actuator/health
+
+curl -i -X POST http://localhost:8081/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "email":"shipper@example.com",
+    "password":"secret12",
+    "fullName":"Ada Shipper",
+    "role":"CUSTOMER",
+    "organizationName":"Ada Candles Co"
+  }'
+
+curl -s -X POST http://localhost:8081/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"shipper@example.com","password":"secret12"}'
+```
+
+**Not done yet in this milestone**
+
+- JWT filter on protected routes  
+- Partner API clients / plan enforcement at gateway  
+- Nacos discovery + `lb://` gateway routing  
+- `shipment-service` booking APIs  
+- Other services beyond scaffolding  
+
+---
+
+### 2026-12-03 (earlier) — Scaffolding & platform prep
+
+- Created / organized multi-service tree under `DEE-Go/` (gateway + business services)  
+- Flyway `V1__init.sql` added per DB service (gateway has no DB)  
+- Application config per service (ports 8080–8090 pattern)  
+- Attempted Nacos + LoadBalancer wiring; blocked on Docker image pull / BOM mismatch with Boot 4  
+- Wrote project brief + frontend vision markdown for sharing with partner  
+- Frontend folder already present (`ME/frontend`) for later wiring  
+
+---
+
+### 2026-11 / planning (pre-code)
+
+- Requirements: Smart Logistics & Last-Mile Fleet Tracker → product name **DEE-Go**  
+- Spring Cloud microservices plan: gateway, user, shipment, tracking, warehouse, fleet, routing, notification, ai-agent, analytics, simulation  
+- Extra features planned: map routes, one-button Run Simulation, AI delay assistant + approve, top AI chat bar, SaaS plans, partner API  
+- Partner split sketched (platform/shipment spine vs ops/AI/demo)  
+
+---
+
+## Current snapshot (as of 2026-12-03 19:57 UTC+8)
+
+| Item | State |
+|---|---|
+| Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
+| Runnable & tested | **`user-service` auth** |
+| Local DB | Homebrew MySQL · `user_db` with schema |
+| Nacos / Docker infra | Deferred (network + Boot 4 / Alibaba mismatch) |
+| Gateway `lb://` | Not verified end-to-end yet |
+| Shipment booking | Not started |
+| Frontends wired to APIs | Not started |
+
+### Suggested ports (local)
+
+| Service | Port | DB |
+|---|---|---|
+| api-gateway | 8080 | — |
+| user-service | 8081 | user_db |
+| shipment-service | 8082 | shipment_db |
+| tracking-service | 8083 | tracking_db |
+| warehouse-service | 8084 | warehouse_db |
+| fleet-service | 8085 | fleet_db |
+| routing-service | 8086 | routing_db |
+| notification-service | 8087 | notification_db |
+| ai-agent-service | 8088 | ai_agent_db |
+| analytics-service | 8089 | analytics_db |
+| simulation-service | 8090 | simulation_db |
+
+---
+
+## Next up
+
+1. Harden `user-service` Flyway for Boot 4 (`spring-boot-starter-flyway`, baseline if needed) so empty DBs self-migrate  
+2. Start **`shipment-service`**: create shipment, tracking number, get-by-tracking  
+3. Later: align Spring Boot / Cloud / Alibaba versions **or** keep Boot 4 and add Nacos when a matching BOM exists  
+4. Gateway JWT validation + routes once more than one service is live  
+
+---
+
+## How we update this file
+
+When a milestone lands, add a new dated block under **Changelog** (newest first):
+
+```markdown
+### YYYY-MM-DD HH:MM (UTC+8) — short title
+
+**Status:** …
+
+**Verified**
+- …
+
+**Notes**
+- …
+```
+
+Keep secrets out of this file (no DB passwords, no JWT secrets).
