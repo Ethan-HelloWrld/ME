@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import type { NavSection } from '../types/logistics';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Bell,
@@ -34,6 +35,8 @@ import { DestinationPickerMap } from './CityRouteMap';
 import { ParcelStatusLabel, UrgencyLabel } from './StatusIndicator';
 
 interface ShipmentsViewProps {
+  onNavigate: (section: NavSection) => void;
+  initialStatusFilter?: StatusFilter;
   shipments: Shipment[];
   branches: Branch[];
   couriers: Courier[];
@@ -51,9 +54,11 @@ interface ShipmentsViewProps {
   highlightId?: string | null;
 }
 
-type StatusFilter = 'all' | 'in-transit' | 'warehouse' | 'delivered' | 'exceptions';
+export type StatusFilter = 'all' | 'in-transit' | 'warehouse' | 'delivered' | 'exceptions';
 
 export function ShipmentsView({
+  onNavigate,
+  initialStatusFilter = 'all',
   shipments,
   branches,
   couriers,
@@ -67,8 +72,20 @@ export function ShipmentsView({
   openCreateModalTrigger,
   highlightId,
 }: ShipmentsViewProps) {
+  const detailsRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!selectedShipmentId) return;
+    const frame = window.requestAnimationFrame(() => {
+      detailsRef.current?.focus({ preventScroll: true });
+      if (window.matchMedia('(max-width: 1279px)').matches) {
+        detailsRef.current?.scrollIntoView({ block: 'start' });
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [selectedShipmentId]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialStatusFilter);
+  useEffect(() => { setStatusFilter(initialStatusFilter); }, [initialStatusFilter]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingShipmentId, setEditingShipmentId] = useState<string | null>(null);
   const [modalStep, setModalStep] = useState<'edit' | 'review' | 'done'>('edit');
@@ -279,9 +296,9 @@ export function ShipmentsView({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Shipments</h1>
+          <h1 className="text-2xl font-bold text-ink-900 tracking-tight">Shipments</h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Create shipments from saved Sahara Deliveries branches, inspect QR custody status, and view delivery proof photos
+            Register parcels, check delivery progress, and inspect custody or proof of delivery.
           </p>
         </div>
 
@@ -289,7 +306,7 @@ export function ShipmentsView({
           type="button"
           data-guide-target="btn-new-shipment"
           onClick={openCreateForm}
-          className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 ${
+          className={`btn-primary shrink-0 ${
             highlightId === 'btn-new-shipment' ? 'guide-highlight-ring' : ''
           }`}
         >
@@ -311,9 +328,16 @@ export function ShipmentsView({
         </div>
       )}
 
+      <div className="rounded-lg border-l-4 border-signal-500 bg-signal-100 px-4 py-3 text-sm text-ink-900">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><strong>Ready for intake?</strong><p className="mt-1 text-xs text-ink-700">New parcels go to Warehouse for receiving and sorting.</p></div>
+          <button type="button" onClick={() => onNavigate('warehouse')} className="btn-secondary btn-sm">Open Warehouse</button>
+        </div>
+      </div>
+
       {/* Search + Segmented Filters */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
-        <div className="relative flex-1 min-w-[240px] max-w-md">
+      <div className="card p-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="relative w-full sm:flex-1 min-w-0 sm:min-w-[240px] max-w-md">
           <Search
             className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
@@ -322,14 +346,14 @@ export function ShipmentsView({
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search tracking #, branch, recipient, or street..."
+            placeholder="Tracking number, branch, recipient, address, or contents"
             aria-label="Search shipments"
-            className="w-full pl-9 pr-3 py-2 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-2 focus:outline-slate-900"
+            className="w-full pl-9 pr-3 py-2 text-sm text-ink-900 bg-canvas border border-line rounded-lg focus:bg-white focus:outline-2 focus:outline-signal-500"
           />
         </div>
 
         <div
-          role="tablist"
+          role="group"
           aria-label="Filter shipments by status"
           className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg"
         >
@@ -338,7 +362,7 @@ export function ShipmentsView({
               { id: 'all', label: `All (${shipments.length})` },
               {
                 id: 'in-transit',
-                label: `In Transit (${
+                label: `On the road (${
                   shipments.filter(
                     (s) => s.status === 'Out for delivery' || s.status === 'Rescheduled'
                   ).length
@@ -346,7 +370,7 @@ export function ShipmentsView({
               },
               {
                 id: 'warehouse',
-                label: `Branch / Warehouse (${
+                label: `Before dispatch (${
                   shipments.filter(
                     (s) =>
                       s.status === 'Created' ||
@@ -363,7 +387,7 @@ export function ShipmentsView({
               },
               {
                 id: 'exceptions',
-                label: `Delayed / Failed (${
+                label: `Needs attention (${
                   shipments.filter(
                     (s) => s.status === 'Delayed' || s.status === 'Failed'
                   ).length
@@ -374,13 +398,12 @@ export function ShipmentsView({
             <button
               key={tab.id}
               type="button"
-              role="tab"
-              aria-selected={statusFilter === tab.id}
+              aria-pressed={statusFilter === tab.id}
               onClick={() => setStatusFilter(tab.id)}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                 statusFilter === tab.id
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-ink-900 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-ink-900'
               }`}
             >
               {tab.label}
@@ -389,16 +412,23 @@ export function ShipmentsView({
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-700" role="status">
+        <span>Showing <strong>{filteredShipments.length}</strong> of {shipments.length} shipments</span>
+        {(searchQuery || statusFilter !== 'all') && (
+          <button type="button" onClick={() => { setSearchQuery(''); setStatusFilter('all'); }} className="font-semibold underline underline-offset-4">Clear all filters</button>
+        )}
+      </div>
+
       {/* Main Split: Shipments Table + Detail Inspector */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         <div
           className={`${
             selectedShipment ? 'xl:col-span-7' : 'xl:col-span-12'
-          } bg-white border border-slate-200 rounded-xl overflow-hidden`}
+          } card overflow-hidden`}
         >
           {filteredShipments.length === 0 ? (
             <div className="p-10 text-center">
-              <p className="text-sm font-semibold text-slate-900">
+              <p className="text-sm font-semibold text-ink-900">
                 No shipments match your filter
               </p>
               <p className="text-xs text-slate-500 mt-1">
@@ -410,22 +440,23 @@ export function ShipmentsView({
                   setSearchQuery('');
                   setStatusFilter('all');
                 }}
-                className="mt-4 px-4 py-2 text-xs font-medium text-slate-900 bg-slate-100 rounded-lg hover:bg-slate-200"
+                className="mt-4 px-4 py-2 text-xs font-medium text-ink-900 bg-slate-100 rounded-lg hover:bg-slate-200"
               >
                 Clear Filters
               </button>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Shipment results; scroll horizontally for all columns">
+              <table className="w-full min-w-[760px] text-left border-collapse">
+                <caption className="text-left px-4 py-3 text-sm font-semibold text-ink-900 border-b border-line">Shipments <span className="font-normal text-xs text-slate-500">— select a row for details</span></caption>
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-500">
-                    <th className="py-2.5 px-4">Tracking #</th>
-                    <th className="py-2.5 px-3">Recipient & Address</th>
-                    <th className="py-2.5 px-3">Origin Branch</th>
-                    <th className="py-2.5 px-3">Window / ETA</th>
-                    <th className="py-2.5 px-3">Custody</th>
-                    <th className="py-2.5 px-4">Status</th>
+                  <tr className="border-b border-line bg-canvas text-[11px] font-semibold text-slate-500">
+                    <th scope="col" className="py-2.5 px-4">Tracking #</th>
+                    <th scope="col" className="py-2.5 px-4">Status</th>
+                    <th scope="col" className="py-2.5 px-3">Recipient & Address</th>
+                    <th scope="col" className="py-2.5 px-3">Origin Branch</th>
+                    <th scope="col" className="py-2.5 px-3" title="ETA means estimated time of arrival.">Delivery window / ETA</th>
+                    <th scope="col" className="py-2.5 px-3" title="A courier pickup scan locks shipment details.">Edit access</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
@@ -442,44 +473,43 @@ export function ShipmentsView({
                             onSelectShipment(s.id);
                           }
                         }}
-                        className={`cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-slate-900 ${
-                          isSelected ? 'bg-amber-50/70' : 'hover:bg-slate-50'
+                        className={`cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-signal-500 ${
+                          isSelected ? 'bg-amber-50/70' : 'hover:bg-canvas'
                         }`}
                       >
-                        <td className="py-2.5 px-4 font-mono font-semibold text-slate-900 whitespace-nowrap">
+                        <td className="py-2.5 px-4 font-mono font-semibold text-ink-900 whitespace-nowrap">
                           {s.trackingNumber}
                         </td>
+                        <td className="py-2.5 px-4 whitespace-nowrap"><ParcelStatusLabel pill status={s.status} /></td>
                         <td className="py-2.5 px-3">
-                          <div className="font-medium text-slate-900">{s.recipientName}</div>
+                          <div className="font-medium text-ink-900">{s.recipientName}</div>
                           <div className="text-slate-500 truncate max-w-[190px]">
                             {s.deliveryAddress}
                           </div>
                         </td>
-                        <td className="py-2.5 px-3 text-slate-700">
+                        <td className="py-2.5 px-3 text-ink-700">
                           <div className="truncate max-w-[140px]">{s.branchName}</div>
                           <div className="text-[11px] text-slate-400 truncate max-w-[140px]">
                             {s.parcelDescription}
                           </div>
                         </td>
-                        <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap tabular-nums">
+                        <td className="py-2.5 px-3 font-mono text-ink-700 whitespace-nowrap tabular-nums">
                           <div>{s.deliveryWindow}</div>
                           <div className="text-[11px] text-slate-500">ETA {s.eta}</div>
                         </td>
                         <td className="py-2.5 px-3 whitespace-nowrap">
                           {s.custodyLocked ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700">
+                            <span className="badge-neutral">
                               <Lock className="w-3 h-3 text-amber-600" aria-hidden="true" />
-                              Locked
+                              Courier custody
                             </span>
                           ) : (
-                            <span className="text-[11px] font-medium text-emerald-700">
+                            <span className="badge-success">
                               Editable
                             </span>
                           )}
                         </td>
-                        <td className="py-2.5 px-4 whitespace-nowrap">
-                          <ParcelStatusLabel status={s.status} />
-                        </td>
+
                       </tr>
                     );
                   })}
@@ -492,19 +522,21 @@ export function ShipmentsView({
         {/* Shipment Details & Timeline Panel */}
         {selectedShipment && (
           <aside
+            ref={detailsRef}
+            tabIndex={-1}
             aria-label="Shipment Details"
-            className="xl:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-5"
+            className="xl:col-span-5 min-w-0 card p-5 space-y-5 scroll-mt-32"
           >
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-100">
               <div>
-                <div className="flex items-center gap-2.5">
-                  <h2 className="text-lg font-bold font-mono text-slate-900">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h2 className="text-lg font-bold font-mono text-ink-900">
                     {selectedShipment.trackingNumber}
                   </h2>
                   <UrgencyLabel urgency={selectedShipment.urgency} />
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
-                  <ParcelStatusLabel status={selectedShipment.status} />
+                  <ParcelStatusLabel pill status={selectedShipment.status} />
                   {selectedShipment.custodyLocked ? (
                     <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600">
                       <Lock className="w-3 h-3 text-amber-600" aria-hidden="true" />
@@ -526,17 +558,26 @@ export function ShipmentsView({
                 type="button"
                 onClick={() => onSelectShipment(null)}
                 aria-label="Close shipment details"
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-md hover:bg-slate-100"
+                className="inline-flex items-center gap-1.5 shrink-0 p-1.5 text-xs text-ink-700 rounded-md hover:bg-canvas"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" aria-hidden="true" /><span>Back to list</span>
               </button>
             </div>
 
+            <div className="rounded-lg bg-canvas p-3 text-xs leading-relaxed text-ink-700">
+              <strong>Next step: </strong>
+              {selectedShipment.status === 'Created' ? 'Receive this parcel in Warehouse.' : selectedShipment.status === 'At warehouse' ? 'Sort and stage this parcel in Warehouse.' : selectedShipment.status === 'Sorted' ? 'Choose a courier in Warehouse or plan a route in Fleet & Routes.' : selectedShipment.status === 'Delayed' || selectedShipment.status === 'Failed' ? 'Review the exception in Problems & Incidents.' : selectedShipment.status === 'Delivered' ? 'Review the delivery timeline and proof below.' : 'Monitor the delivery timeline; the courier records delivery from the mobile app.'}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {['Created', 'At warehouse'].includes(selectedShipment.status) ? <button type="button" onClick={() => onNavigate('warehouse')} className="btn-primary btn-sm">Process in Warehouse</button> : ['Delayed', 'Failed'].includes(selectedShipment.status) ? <button type="button" onClick={() => onNavigate('problems')} className="btn-primary btn-sm">Review delivery problems</button> : <button type="button" onClick={() => onNavigate('routes')} className="btn-secondary btn-sm">View Fleet & Routes</button>}
+            </div>
+
             {/* Origin Branch & Destination */}
-            <div className="grid grid-cols-2 gap-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
                 <div className="text-slate-400 font-medium">Origin Branch</div>
-                <div className="text-slate-900 font-semibold mt-0.5 flex items-center gap-1">
+                <div className="text-ink-900 font-semibold mt-0.5 flex items-center gap-1">
                   <Building2 className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
                   <span>{selectedShipment.branchName}</span>
                 </div>
@@ -544,7 +585,7 @@ export function ShipmentsView({
               </div>
               <div>
                 <div className="text-slate-400 font-medium">Recipient</div>
-                <div className="text-slate-900 font-semibold mt-0.5">
+                <div className="text-ink-900 font-semibold mt-0.5">
                   {selectedShipment.recipientName}
                 </div>
                 <div className="text-slate-600 mt-0.5 flex items-start gap-1">
@@ -555,8 +596,8 @@ export function ShipmentsView({
             </div>
 
             {/* Scannable QR Code Card */}
-            <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center gap-4">
-              <div className="bg-white p-2 rounded-md border border-slate-200 shrink-0">
+            <div className="p-3.5 rounded-lg bg-canvas border border-line flex items-center gap-4">
+              <div className="bg-white p-2 rounded-md border border-line shrink-0">
                 <QRCodeSVG
                   value={selectedShipment.qrPayload || selectedShipment.trackingNumber}
                   size={74}
@@ -564,7 +605,7 @@ export function ShipmentsView({
                 />
               </div>
               <div className="text-xs space-y-1 min-w-0">
-                <div className="font-semibold text-slate-900 inline-flex items-center gap-1.5">
+                <div className="font-semibold text-ink-900 inline-flex items-center gap-1.5">
                   <QrCode className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
                   <span>Custody & Dispatch QR Code</span>
                 </div>
@@ -580,19 +621,19 @@ export function ShipmentsView({
             <div className="grid grid-cols-3 gap-3 py-3 border-y border-slate-100 text-xs">
               <div>
                 <div className="text-slate-400">Window</div>
-                <div className="font-mono font-medium text-slate-900 mt-0.5 tabular-nums">
+                <div className="font-mono font-medium text-ink-900 mt-0.5 tabular-nums">
                   {selectedShipment.deliveryWindow}
                 </div>
               </div>
               <div>
                 <div className="text-slate-400">Est. Timing</div>
-                <div className="font-mono font-medium text-slate-900 mt-0.5 tabular-nums">
+                <div className="font-mono font-medium text-ink-900 mt-0.5 tabular-nums">
                   {selectedShipment.eta}
                 </div>
               </div>
               <div>
                 <div className="text-slate-400">Travel + Buffer</div>
-                <div className="font-mono font-medium text-slate-900 mt-0.5 tabular-nums">
+                <div className="font-mono font-medium text-ink-900 mt-0.5 tabular-nums">
                   {selectedShipment.estimatedTravelMinutes}m + {selectedShipment.bufferMinutes}m
                 </div>
               </div>
@@ -601,20 +642,20 @@ export function ShipmentsView({
             <div className="text-xs space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">Contents & Weight</span>
-                <span className="font-medium text-slate-900">
+                <span className="font-medium text-ink-900">
                   {selectedShipment.parcelDescription} ({selectedShipment.weightKg.toFixed(1)} kg)
                 </span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">Assigned courier</span>
-                <span className="inline-flex items-center gap-1 font-medium text-slate-900">
+                <span className="inline-flex items-center gap-1 font-medium text-ink-900">
                   <User className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
                   {assignedCourier ? assignedCourier.name : 'Unassigned (Branch)'}
                 </span>
               </div>
               {selectedShipment.deliveryNotes && (
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-slate-700">
-                  <span className="font-semibold text-slate-900">Delivery note: </span>
+                <div className="bg-canvas border border-line rounded-lg p-2.5 text-ink-700">
+                  <span className="font-semibold text-ink-900">Delivery note: </span>
                   {selectedShipment.deliveryNotes}
                 </div>
               )}
@@ -642,20 +683,20 @@ export function ShipmentsView({
 
             {/* Tracking Event Timeline */}
             <div>
-              <h3 className="text-xs font-semibold text-slate-900 mb-3">
+              <h3 className="text-xs font-semibold text-ink-900 mb-3">
                 Tracking Event Timeline
               </h3>
-              <ol className="space-y-3 border-l border-slate-200 ml-2 pl-4">
+              <ol className="space-y-3 border-l border-line ml-2 pl-4">
                 {[...selectedShipment.events].reverse().map((ev, idx) => (
                   <li key={ev.id} className="relative">
                     <span
                       className={`absolute -left-[21px] top-1 w-2.5 h-2.5 rounded-full border-2 border-white ${
-                        idx === 0 ? 'bg-slate-900' : 'bg-slate-300'
+                        idx === 0 ? 'bg-ink-900' : 'bg-slate-300'
                       }`}
                       aria-hidden="true"
                     />
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold text-slate-900">{ev.status}</span>
+                      <span className="font-semibold text-ink-900">{ev.status}</span>
                       <span className="font-mono text-[11px] text-slate-400 tabular-nums">
                         {ev.timestamp}
                       </span>
@@ -671,7 +712,7 @@ export function ShipmentsView({
 
             {/* Simulated Notifications */}
             <div className="pt-3 border-t border-slate-100">
-              <h3 className="text-xs font-semibold text-slate-900 flex items-center gap-1.5 mb-2">
+              <h3 className="text-xs font-semibold text-ink-900 flex items-center gap-1.5 mb-2">
                 <Bell className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
                 <span>Customer Notifications (Simulated)</span>
               </h3>
@@ -684,13 +725,13 @@ export function ShipmentsView({
                   {selectedNotifications.map((n) => (
                     <li
                       key={n.id}
-                      className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs"
+                      className="p-2.5 rounded-lg bg-canvas border border-line text-xs"
                     >
                       <div className="flex justify-between text-[11px] text-slate-500">
                         <span>{n.channel} Notice</span>
                         <span className="font-mono">{n.sentAt}</span>
                       </div>
-                      <div className="text-slate-700 mt-0.5">{n.message}</div>
+                      <div className="text-ink-700 mt-0.5">{n.message}</div>
                     </li>
                   ))}
                 </ul>
@@ -703,15 +744,15 @@ export function ShipmentsView({
       {/* Create / Edit Shipment Modal & Printable QR Label */}
       {isModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 bg-ink-900/40 backdrop-blur-[1px] flex items-start p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-labelledby="create-shipment-title"
         >
-          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-2xl p-6 shadow-xl my-8">
+          <div className="card w-full max-w-2xl p-4 sm:p-6 shadow-xl my-4 mx-auto">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
               <div>
-                <h2 id="create-shipment-title" className="text-lg font-bold text-slate-900">
+                <h2 id="create-shipment-title" className="text-lg font-bold text-ink-900">
                   {modalStep === 'done' && 'Shipment Registered & QR Label Ready'}
                   {modalStep === 'review' &&
                     (editingShipmentId
@@ -724,7 +765,7 @@ export function ShipmentsView({
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {modalStep === 'done' &&
-                    'Shipment remains editable until a courier scans the QR code to accept custody'}
+                    'Next: print the label, then open Warehouse to receive and sort this parcel.'}
                   {modalStep === 'review' &&
                     'Verify origin branch, destination, and estimated travel + buffer before saving'}
                   {modalStep === 'edit' &&
@@ -735,7 +776,7 @@ export function ShipmentsView({
                 type="button"
                 onClick={() => setIsModalOpen(false)}
                 aria-label="Close modal"
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-md hover:bg-slate-100"
+                className="p-1.5 text-slate-400 hover:text-ink-700 rounded-md hover:bg-slate-100"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -755,7 +796,7 @@ export function ShipmentsView({
                 {/* Printable Shipping Label with Real Scannable QR */}
                 <div
                   id="printable-shipping-label"
-                  className="border-2 border-slate-900 rounded-lg p-5 bg-white text-slate-900 space-y-4"
+                  className="border-2 border-slate-900 rounded-lg p-5 bg-white text-ink-900 space-y-4"
                 >
                   <div className="flex items-start justify-between border-b-2 border-slate-900 pb-3">
                     <div>
@@ -782,14 +823,14 @@ export function ShipmentsView({
                         FROM (BRANCH PICKUP)
                       </div>
                       <div className="font-semibold mt-0.5">{createdReceipt.branchName}</div>
-                      <div className="text-slate-700">{createdReceipt.pickupAddress}</div>
+                      <div className="text-ink-700">{createdReceipt.pickupAddress}</div>
                     </div>
                     <div>
                       <div className="text-[10px] font-bold text-slate-500">TO (DELIVER)</div>
                       <div className="font-bold text-sm mt-0.5">
                         {createdReceipt.recipientName}
                       </div>
-                      <div className="font-medium text-slate-900">
+                      <div className="font-medium text-ink-900">
                         {createdReceipt.deliveryAddress}
                       </div>
                     </div>
@@ -820,7 +861,7 @@ export function ShipmentsView({
                   <button
                     type="button"
                     onClick={() => window.print()}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-ink-700 bg-white border border-line rounded-lg hover:bg-canvas"
                   >
                     <Printer className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Print Label</span>
@@ -828,34 +869,34 @@ export function ShipmentsView({
                   <button
                     type="button"
                     onClick={() => setIsModalOpen(false)}
-                    className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800"
+                    className="px-4 py-2 text-xs font-semibold text-white bg-ink-900 rounded-lg hover:bg-ink-800"
                   >
-                    Done
+                    View shipment
                   </button>
                 </div>
               </div>
             ) : modalStep === 'review' ? (
               <div className="mt-5 space-y-4">
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="bg-canvas border border-line rounded-lg p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div>
                     <span className="text-slate-500 block">Origin Branch (Saved Address)</span>
-                    <strong className="text-slate-900">{selectedFormBranch?.name}</strong>
+                    <strong className="text-ink-900">{selectedFormBranch?.name}</strong>
                     <div className="text-slate-600">{selectedFormBranch?.address}</div>
                   </div>
                   <div>
                     <span className="text-slate-500 block">Recipient & Drop-off</span>
-                    <strong className="text-slate-900">{formState.recipientName}</strong>
+                    <strong className="text-ink-900">{formState.recipientName}</strong>
                     <div className="text-slate-600">{formState.deliveryAddress}</div>
                   </div>
                   <div>
                     <span className="text-slate-500 block">Parcel & Weight</span>
-                    <strong className="text-slate-900">
+                    <strong className="text-ink-900">
                       {formState.parcelDescription} ({formState.weightKg} kg)
                     </strong>
                   </div>
                   <div>
                     <span className="text-slate-500 block">Estimated Route & Window</span>
-                    <strong className="font-mono text-slate-900">
+                    <strong className="font-mono text-ink-900">
                       {formState.deliveryDate} · {formState.deliveryWindow}
                     </strong>
                     <div className="text-slate-600 font-mono">
@@ -864,11 +905,11 @@ export function ShipmentsView({
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
                   <button
                     type="button"
                     onClick={() => setModalStep('edit')}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-ink-700 bg-white border border-line rounded-lg hover:bg-canvas"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Edit Details</span>
@@ -889,6 +930,7 @@ export function ShipmentsView({
               </div>
             ) : (
               <form onSubmit={handleReviewSubmit} className="mt-5 space-y-4">
+                <p className="text-xs text-ink-700">Fields marked * are required. Complete the details, then review before confirming.</p>
                 {formError && (
                   <div className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5">
                     {formError}
@@ -898,10 +940,11 @@ export function ShipmentsView({
                 {/* Branch Selector (Saved Pickup Address) */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label htmlFor="shipment-field-1" className="field-label">
                       Origin Branch (Saved Pickup Address) *
                     </label>
                     <select
+                      id="shipment-field-1"
                       value={formState.branchId}
                       onChange={(e) => {
                         const b = branches.find((br) => br.id === e.target.value);
@@ -911,7 +954,7 @@ export function ShipmentsView({
                           bufferMinutes: b?.defaultBufferMinutes ?? formState.bufferMinutes,
                         });
                       }}
-                      className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
+                      className="w-full px-3 py-2 text-sm bg-white border border-line rounded-lg focus:outline-2 focus:outline-signal-500"
                     >
                       {branches.map((b) => (
                         <option key={b.id} value={b.id}>
@@ -924,10 +967,11 @@ export function ShipmentsView({
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label htmlFor="shipment-field-2" className="field-label">
                       Recipient Name *
                     </label>
                     <input
+                      id="shipment-field-2"
                       type="text"
                       required
                       value={formState.recipientName}
@@ -935,7 +979,7 @@ export function ShipmentsView({
                         setFormState({ ...formState, recipientName: e.target.value })
                       }
                       placeholder="e.g. Sally Morales"
-                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
+                      className="w-full px-3 py-2 text-sm border border-line rounded-lg focus:outline-2 focus:outline-signal-500"
                     />
                   </div>
                 </div>
@@ -943,10 +987,11 @@ export function ShipmentsView({
                 {/* Destination Address + Email + Interactive Picker */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label htmlFor="shipment-field-3" className="field-label">
                       Delivery Destination Address *
                     </label>
                     <input
+                      id="shipment-field-3"
                       type="text"
                       required
                       value={formState.deliveryAddress}
@@ -958,21 +1003,22 @@ export function ShipmentsView({
                         })
                       }
                       placeholder="e.g. 450 River Rd"
-                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
+                      className="w-full px-3 py-2 text-sm border border-line rounded-lg focus:outline-2 focus:outline-signal-500"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label htmlFor="shipment-field-4" className="field-label">
                       Receiver Email (Simulated Notice)
                     </label>
                     <input
+                      id="shipment-field-4"
                       type="email"
                       value={formState.recipientEmail || ''}
                       onChange={(e) =>
                         setFormState({ ...formState, recipientEmail: e.target.value })
                       }
                       placeholder="receiver@sunport.demo"
-                      className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
+                      className="w-full px-3 py-2 text-sm font-mono border border-line rounded-lg focus:outline-2 focus:outline-signal-500"
                     />
                   </div>
                 </div>
@@ -1009,10 +1055,11 @@ export function ShipmentsView({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label htmlFor="shipment-field-5" className="field-label">
                       Parcel Description *
                     </label>
                     <input
+                      id="shipment-field-5"
                       type="text"
                       required
                       value={formState.parcelDescription}
@@ -1020,14 +1067,15 @@ export function ShipmentsView({
                         setFormState({ ...formState, parcelDescription: e.target.value })
                       }
                       placeholder="e.g. Box of scented soy candles"
-                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
+                      className="w-full px-3 py-2 text-sm border border-line rounded-lg focus:outline-2 focus:outline-signal-500"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label htmlFor="shipment-field-6" className="field-label">
                       Weight (kg) *
                     </label>
                     <input
+                      id="shipment-field-6"
                       type="number"
                       step="0.1"
                       min="0.1"
@@ -1036,33 +1084,35 @@ export function ShipmentsView({
                       onChange={(e) =>
                         setFormState({ ...formState, weightKg: Number(e.target.value) })
                       }
-                      className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
+                      className="w-full px-3 py-2 text-sm font-mono border border-line rounded-lg focus:outline-2 focus:outline-signal-500"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label htmlFor="shipment-field-7" className="field-label">
                       Planned Dispatch Date *
                     </label>
                     <input
+                      id="shipment-field-7"
                       type="date"
                       required
                       value={formState.deliveryDate}
                       onChange={(e) =>
                         setFormState({ ...formState, deliveryDate: e.target.value })
                       }
-                      className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
+                      className="w-full px-3 py-2 text-sm font-mono border border-line rounded-lg focus:outline-2 focus:outline-signal-500"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label htmlFor="shipment-field-8" className="field-label">
                       Delivery Window *
                     </label>
                     <select
+                      id="shipment-field-8"
                       value={formState.deliveryWindow}
                       onChange={(e) =>
                         setFormState({ ...formState, deliveryWindow: e.target.value })
                       }
-                      className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
+                      className="w-full px-3 py-2 text-sm bg-white border border-line rounded-lg focus:outline-2 focus:outline-signal-500"
                     >
                       <option value="09:00–12:00">09:00–12:00</option>
                       <option value="12:00–15:00">12:00–15:00</option>
@@ -1070,7 +1120,7 @@ export function ShipmentsView({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label htmlFor="shipment-field-9" className="field-label">
                       Buffer (min) & Priority
                     </label>
                     <div className="flex gap-1.5">
@@ -1086,7 +1136,7 @@ export function ShipmentsView({
                           })
                         }
                         aria-label="Route buffer minutes"
-                        className="w-16 px-2 py-2 text-sm font-mono border border-slate-200 rounded-lg"
+                        className="w-16 px-2 py-2 text-sm font-mono border border-line rounded-lg"
                       />
                       <select
                         value={formState.urgency}
@@ -1096,7 +1146,7 @@ export function ShipmentsView({
                             urgency: e.target.value as CreateShipmentInput['urgency'],
                           })
                         }
-                        className="flex-1 px-2 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                        className="flex-1 px-2 py-2 text-xs bg-white border border-line rounded-lg"
                       >
                         <option value="Standard">Standard</option>
                         <option value="High">High</option>
@@ -1107,17 +1157,18 @@ export function ShipmentsView({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="field-label">
                     Optional Delivery Notes
                   </label>
                   <input
+                    id="shipment-field-9"
                     type="text"
                     value={formState.deliveryNotes || ''}
                     onChange={(e) =>
                       setFormState({ ...formState, deliveryNotes: e.target.value })
                     }
                     placeholder="Gate code, fragile handling, or loading bay instructions"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
+                    className="w-full px-3 py-2 text-sm border border-line rounded-lg focus:outline-2 focus:outline-signal-500"
                   />
                 </div>
 
@@ -1125,13 +1176,13 @@ export function ShipmentsView({
                   <button
                     type="button"
                     onClick={() => setIsModalOpen(false)}
-                    className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+                    className="px-4 py-2 text-xs font-medium text-ink-700 bg-white border border-line rounded-lg hover:bg-canvas"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800"
+                    className="px-4 py-2 text-xs font-semibold text-white bg-ink-900 rounded-lg hover:bg-ink-800"
                   >
                     Review Shipment Details
                   </button>

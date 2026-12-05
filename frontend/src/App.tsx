@@ -24,10 +24,12 @@ import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButto
 import { ReceiverPortal } from './components/ReceiverPortal';
 import { ReportsView } from './components/ReportsView';
 import { RoutesFleetView } from './components/RoutesFleetView';
-import { ShipmentsView } from './components/ShipmentsView';
+import { ShipmentsView, type StatusFilter } from './components/ShipmentsView';
+import { DeliveryJourney } from './components/DeliveryJourney';
 import { GuideSpotlightBanner, TopBarAssistant } from './components/TopBarAssistant';
 import { WarehouseView } from './components/WarehouseView';
 import { createSampleProofPhotoSvg, DEMO_ACCOUNTS } from './data/seedData';
+import type { AuthResponse, AuthSession } from './types/auth';
 import { evaluateScheduleRisks, logisticsApi } from './services/logisticsApi';
 import {
   CreateShipmentInput,
@@ -41,21 +43,23 @@ import {
   UserRole,
 } from './types/logistics';
 
-const NAV_ITEMS: { id: NavSection; label: string; Icon: typeof LayoutDashboard }[] = [
-  { id: 'operations', label: 'Operations', Icon: LayoutDashboard },
-  { id: 'shipments', label: 'Shipments', Icon: Package },
-  { id: 'branches', label: 'Branches', Icon: Building2 },
-  { id: 'routes', label: 'Routes & Dispatch', Icon: Route },
-  { id: 'warehouse', label: 'Warehouse', Icon: Warehouse },
-  { id: 'problems', label: 'Problems & Incidents', Icon: AlertTriangle },
-  { id: 'reports', label: 'Reports', Icon: BarChart3 },
+const NAV_GROUPS: { label: string; items: { id: NavSection; label: string; Icon: typeof LayoutDashboard }[] }[] = [
+  { label: 'Overview', items: [{ id: 'operations', label: 'Dashboard', Icon: LayoutDashboard }] },
+  { label: 'Operations', items: [
+    { id: 'shipments', label: 'Shipments', Icon: Package },
+    { id: 'warehouse', label: 'Warehouse', Icon: Warehouse },
+    { id: 'routes', label: 'Fleet & Routes', Icon: Route },
+    { id: 'problems', label: 'Problems', Icon: AlertTriangle },
+  ] },
+  { label: 'Insights', items: [{ id: 'reports', label: 'Reports', Icon: BarChart3 }] },
+  { label: 'Network', items: [{ id: 'branches', label: 'Branches', Icon: Building2 }] },
 ];
 
 const SECTION_TITLES: Record<NavSection, string> = {
   operations: 'Operations Dashboard',
   shipments: 'Shipments',
   branches: 'Branches & Pickup Locations',
-  routes: 'Routes & Dispatch',
+  routes: 'Fleet & Routes',
   warehouse: 'Warehouse & Branch Staging',
   problems: 'Problems & Incidents',
   reports: 'Reports & Analytics',
@@ -75,12 +79,17 @@ export default function App() {
     initialTrack ? 'receiver' : null
   );
   const [activeAccount, setActiveAccount] = useState<DemoAccount | null>(null);
+  // Real backend session (mock mode off). Kept in memory only, like activeAccount:
+  // the project persists no auth data, so a page reload returns to the sign-in screen.
+  const [, setAuthSession] = useState<AuthSession | null>(null);
 
   // Team Member / Operations Manager workspace navigation
   const [activeSection, setActiveSection] = useState<NavSection>('operations');
   const [selectedShipmentId, setSelectedShipmentId] = useState<string | null>(null);
   const [createModalTrigger, setCreateModalTrigger] = useState<number>(0);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [shipmentViewFilter, setShipmentViewFilter] = useState<StatusFilter>('all');
+  const [openPlannerTrigger, setOpenPlannerTrigger] = useState(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Ephemeral interactive guide spotlight triggered by TopBarAssistant
@@ -104,6 +113,19 @@ export default function App() {
   const navigateTo = (section: NavSection) => {
     setActiveSection(section);
     setMobileNavOpen(false);
+    if (section !== 'routes') setOpenPlannerTrigger(0);
+    if (section !== 'shipments') setCreateModalTrigger(0);
+  };
+
+  const openShipments = (filter: StatusFilter = 'all') => {
+    setShipmentViewFilter(filter);
+    setSelectedShipmentId(null);
+    navigateTo('shipments');
+  };
+
+  const openRoutePlanner = () => {
+    setOpenPlannerTrigger((n) => n + 1);
+    navigateTo('routes');
   };
 
   const handleSelectShipment = (shipmentId: string | null) => {
@@ -330,7 +352,44 @@ export default function App() {
     setActiveSection('operations');
   };
 
+  const handleBackendAuthenticated = (
+    res: AuthResponse,
+    hints: { fullName?: string; organization?: string }
+  ): string | null => {
+    const role = res.role?.toUpperCase();
+    if (role !== 'MANAGER' && role !== 'COURIER') {
+      return 'Customer accounts are not supported in this workspace yet. Sign in with a manager or courier account.';
+    }
+    const uiRole = role === 'MANAGER' ? 'manager' : 'courier';
+    const account: DemoAccount = {
+      id: `user-${res.userId}`,
+      role: uiRole,
+      name: hints.fullName || res.email.split('@')[0],
+      email: res.email,
+      organization:
+        hints.organization ||
+        (res.organizationId != null ? `Organization #${res.organizationId}` : 'DEE-Go'),
+      // Operations data is still sample data, so link to the first sample branch/courier.
+      branchId: uiRole === 'manager' ? state.branches[0]?.id : undefined,
+      courierId: uiRole === 'courier' ? state.couriers[0]?.id : undefined,
+    };
+    setAuthSession({
+      accessToken: res.accessToken,
+      tokenType: res.tokenType,
+      userId: res.userId,
+      email: res.email,
+      role: res.role,
+      organizationId: res.organizationId,
+      plan: res.plan,
+    });
+    setActiveAccount(account);
+    setActiveRole(uiRole);
+    setActiveSection('operations');
+    return null;
+  };
+
   const handleExitToRolePicker = () => {
+    setAuthSession(null);
     setDemoPhase('idle');
     setDemoStep(0);
     setGuideSteps([]);
@@ -339,6 +398,19 @@ export default function App() {
     setActiveRole(null);
     setActiveAccount(null);
   };
+
+  useEffect(() => {
+    if (activeRole !== 'manager' || (activeSection === 'shipments' && selectedShipmentId)) return;
+    const frame = window.requestAnimationFrame(() => {
+      const heading = document.querySelector<HTMLElement>('main h1');
+      if (heading) {
+        heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
+      }
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeSection, activeRole, selectedShipmentId]);
 
   // 1. Auth / Role Switcher Entry Screen
   if (!activeRole) {
@@ -355,6 +427,7 @@ export default function App() {
           setActiveRole('receiver');
         }}
         onSignUpAccount={handleSignUpAccount}
+        onBackendAuthenticated={handleBackendAuthenticated}
       />
     );
   }
@@ -434,38 +507,40 @@ export default function App() {
   const activeHighlightId = guideSteps[guideIndex]?.highlightId || null;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-canvas text-ink-900 flex flex-col">
       <OfflineIndicator />
 
       <div className="flex flex-1">
         {/* Mobile Sidebar Backdrop */}
         {mobileNavOpen && (
           <div
-            className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden"
+            className="fixed inset-0 z-40 bg-ink-900/40 lg:hidden"
             onClick={() => setMobileNavOpen(false)}
             aria-hidden="true"
           />
         )}
 
-        {/* Left Sidebar Navigation (248px desktop) */}
+        {/* Left Sidebar Navigation */}
         <aside
+          onKeyDown={(event) => { if (event.key === 'Escape') setMobileNavOpen(false); }}
+          id="workspace-navigation"
           aria-label="Primary Sidebar"
-          className={`fixed inset-y-0 left-0 z-50 w-[248px] bg-white border-r border-slate-200 flex flex-col justify-between transition-transform duration-200 lg:static lg:translate-x-0 ${
-            mobileNavOpen ? 'translate-x-0' : '-translate-x-full'
+          className={`fixed inset-y-0 left-0 z-50 w-[260px] bg-ink-950 text-white border-r border-ink-800 flex flex-col justify-between transition-transform duration-200 overflow-y-auto lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 lg:translate-x-0 ${
+            mobileNavOpen ? 'visible translate-x-0' : 'invisible -translate-x-full lg:visible'
           }`}
         >
           <div>
             {/* Wordmark */}
-            <div className="h-16 px-5 border-b border-slate-200 flex items-center justify-between">
+            <div className="h-20 px-5 border-b border-ink-800 flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => navigateTo('operations')}
-                className="text-left focus-visible:outline-2 focus-visible:outline-slate-900 rounded-sm"
+                className="text-left focus-visible:outline-2 focus-visible:outline-signal-500 rounded-sm"
               >
-                <span className="font-display text-base font-bold tracking-tight text-slate-900 block leading-none">
+                <span className="font-display text-xl font-bold tracking-tight text-white block leading-none border-l-4 border-signal-500 pl-3">
                   DEE-Go
                 </span>
-                <span className="text-[11px] text-slate-500 mt-1 block truncate max-w-[180px]">
+                <span className="text-[11px] text-ink-300 mt-2 block truncate max-w-[180px]">
                   Sahara · {activeAccount?.name || 'Team Manager'}
                 </span>
               </button>
@@ -473,78 +548,93 @@ export default function App() {
                 type="button"
                 onClick={() => setMobileNavOpen(false)}
                 aria-label="Close navigation menu"
-                className="p-1 text-slate-400 hover:text-slate-700 lg:hidden"
+                className="p-2 text-ink-300 hover:text-white lg:hidden"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Nav Links (NO Assistant Chat page — AI belongs in shared top bar) */}
-            <nav className="p-3 space-y-1">
-              {NAV_ITEMS.map(({ id, label, Icon }) => {
-                const isActive = activeSection === id;
-                const badgeCount =
-                  id === 'warehouse' && pendingWarehouseCount > 0
-                    ? pendingWarehouseCount
-                    : id === 'problems' && openProblemsCount > 0
-                      ? openProblemsCount
-                      : null;
-                const navTargetId =
-                  id === 'branches'
-                    ? 'nav-branches'
-                    : id === 'routes'
-                      ? 'nav-routes'
-                      : undefined;
+            <nav aria-label="Workspace sections" className="p-3 space-y-1">
+              {NAV_GROUPS.map((group) => (
+                <section key={group.label} aria-label={group.label} className="pt-3 first:pt-1">
+                  <h2 className="px-3 pb-1.5 text-[11px] font-semibold text-ink-300">{group.label}</h2>
+                  {group.items.map(({ id, label, Icon }) => {
+                    const isActive = activeSection === id;
+                    const badgeCount =
+                      id === 'warehouse' && pendingWarehouseCount > 0
+                        ? pendingWarehouseCount
+                        : id === 'problems' && openProblemsCount > 0
+                          ? openProblemsCount
+                          : null;
+                    const navTargetId =
+                      id === 'branches'
+                        ? 'nav-branches'
+                        : id === 'routes'
+                          ? 'nav-routes'
+                          : undefined;
 
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    data-guide-target={navTargetId}
-                    onClick={() => navigateTo(id)}
-                    className={`w-full flex items-center justify-between px-3 py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-slate-900 ${
-                      isActive
-                        ? 'bg-slate-900 text-white'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                    } ${
-                      navTargetId && activeHighlightId === navTargetId
-                        ? 'guide-highlight-ring'
-                        : ''
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-2.5">
-                      <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      <span>{label}</span>
-                    </span>
-                    {badgeCount !== null && (
-                      <span
-                        className={`font-mono text-[11px] tabular-nums ${
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-current={isActive ? 'page' : undefined}
+                        data-guide-target={navTargetId}
+                        onClick={() => id === 'shipments' ? openShipments() : navigateTo(id)}
+                        className={`w-full flex items-center justify-between px-3 py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-signal-500 ${
                           isActive
-                            ? 'text-amber-300'
-                            : id === 'problems'
-                              ? 'text-red-700 font-semibold'
-                              : 'text-slate-400'
+                            ? 'bg-signal-500 text-ink-950'
+                            : 'text-ink-300 hover:text-white hover:bg-ink-800'
+                        } ${
+                          navTargetId && activeHighlightId === navTargetId
+                            ? 'guide-highlight-ring'
+                            : ''
                         }`}
                       >
-                        {badgeCount}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+                        <span className="inline-flex items-center gap-2.5">
+                          <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          <span>{label}</span>
+                        </span>
+                        {badgeCount !== null && (
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 bg-white/10 font-mono text-[11px] tabular-nums ${
+                              isActive
+                                ? 'text-ink-950'
+                                : id === 'problems'
+                                  ? 'text-red-300 font-semibold'
+                                  : 'text-slate-400'
+                            }`}
+                          >
+                            <span className="sr-only">{id === 'warehouse' ? 'Parcels awaiting processing: ' : 'Open problems: '}</span>{badgeCount}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </section>
+              ))}
             </nav>
+            <section aria-label="Quick Actions" className="mx-3 my-3 rounded-lg border border-ink-800 p-3">
+              <h2 className="text-xs font-semibold text-white mb-2">Quick Actions</h2>
+              <div className="space-y-1">
+                <button type="button" onClick={() => { setCreateModalTrigger((n) => n + 1); navigateTo('shipments'); }} className="w-full py-1.5 text-left text-xs text-ink-300 hover:text-white">New shipment</button>
+                <button type="button" onClick={() => navigateTo('warehouse')} className="w-full py-1.5 text-left text-xs text-ink-300 hover:text-white">Receive parcels</button>
+                <button type="button" onClick={openRoutePlanner} className="w-full py-1.5 text-left text-xs text-ink-300 hover:text-white">Plan a route</button>
+              </div>
+            </section>
           </div>
 
           {/* Demo Controls & Role Switcher Footer inside Sidebar */}
-          <div className="p-3 border-t border-slate-200 space-y-2 bg-slate-50/70">
-            <div className="px-2 text-[11px] font-semibold text-slate-500">
-              Presentation Controls
+          <div className="p-4 border-t border-ink-800 space-y-2 bg-ink-900">
+            <div className="px-2 text-xs font-semibold text-ink-300">
+              Demo walkthrough
             </div>
+            <p className="px-2 text-[11px] text-ink-300 leading-relaxed">Follow a parcel from registration to delivery recovery.</p>
             <button
               type="button"
               disabled={demoPhase === 'running'}
               onClick={handleStartDemo}
-              className="w-full inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 disabled:bg-slate-400 transition-colors whitespace-nowrap"
+              className="btn-secondary btn-sm w-full justify-start bg-ink-800 border-ink-700 text-white hover:bg-ink-700"
             >
               <Play className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
               <span>{demoPhase === 'running' ? 'Demo Running...' : 'Run Demo'}</span>
@@ -552,7 +642,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleResetDemo}
-              className="w-full inline-flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap"
+              className="btn-secondary btn-sm w-full justify-start"
             >
               <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Reset Demo Data</span>
@@ -560,7 +650,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleExitToRolePicker}
-              className="w-full inline-flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap"
+              className="btn-secondary btn-sm w-full justify-start"
             >
               <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Switch Role / Account</span>
@@ -571,26 +661,27 @@ export default function App() {
         {/* Main Workspace Viewport */}
         <div className="flex-1 min-w-0 flex flex-col">
           {/* Top Header Bar with Shared TopBarAssistant */}
-          <header className="min-h-16 bg-white border-b border-slate-200 px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30">
-            <div className="flex items-center gap-3 min-w-0">
+          <header className="min-h-20 bg-white border-b border-line px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30">
+            <div className="flex items-center gap-3 min-w-0 flex-1 lg:flex-none">
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(true)}
                 aria-label="Open navigation menu"
-                className="p-2 text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 lg:hidden"
+                aria-controls="workspace-navigation"
+                aria-expanded={mobileNavOpen}
+                className="p-2 text-slate-600 hover:text-ink-900 rounded-lg hover:bg-slate-100 lg:hidden"
               >
                 <Menu className="w-5 h-5" />
               </button>
-              <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-slate-500 truncate">
-                <span className="font-medium text-slate-700 hidden md:inline">
-                  DEE-Go · Sahara
-                </span>
-                <span className="hidden md:inline" aria-hidden="true">
-                  /
-                </span>
-                <span className="font-semibold text-slate-900 truncate">
-                  {SECTION_TITLES[activeSection]}
-                </span>
+              <nav aria-label="Breadcrumb" className="min-w-0 text-xs text-ink-700">
+                <ol className="flex flex-wrap items-center gap-1.5">
+                  <li>{activeSection === 'operations' ? <span aria-current="page" className="font-semibold text-ink-900">Dashboard</span> : <button type="button" onClick={() => navigateTo('operations')} className="hover:underline underline-offset-4">Dashboard</button>}</li>
+                  {activeSection !== 'operations' && <>
+                    <li aria-hidden="true">/</li>
+                    <li>{activeSection === 'shipments' && selectedShipmentId ? <button type="button" onClick={() => openShipments()} className="hover:underline underline-offset-4">Shipments</button> : <span aria-current="page" className="font-semibold text-ink-900">{SECTION_TITLES[activeSection]}</span>}</li>
+                    {activeSection === 'shipments' && selectedShipmentId && <><li aria-hidden="true">/</li><li aria-current="page" className="font-semibold text-ink-900">{state.shipments.find((item) => item.id === selectedShipmentId)?.trackingNumber || selectedShipmentId}</li></>}
+                  </>}
+                </ol>
               </nav>
             </div>
 
@@ -608,7 +699,7 @@ export default function App() {
               onRescheduleShipment={handleRescheduleShipment}
             />
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <PWAInstallButton label="Install PWA" />
               <button
                 type="button"
@@ -617,7 +708,7 @@ export default function App() {
                   setActiveSection('shipments');
                   setCreateModalTrigger((n) => n + 1);
                 }}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 ${
+                className={`btn-primary btn-sm shrink-0 ${
                   activeHighlightId === 'btn-new-shipment' ? 'guide-highlight-ring' : ''
                 }`}
               >
@@ -655,7 +746,7 @@ export default function App() {
           {/* Action Toast Feedback */}
           {toastMessage && (
             <div role="status" className="px-4 sm:px-6 pt-4">
-              <div className="bg-slate-900 text-white text-xs px-4 py-2.5 rounded-lg flex items-center justify-between gap-4">
+              <div className="bg-ink-900 text-white text-xs px-4 py-2.5 rounded-lg flex items-center justify-between gap-4">
                 <span>{toastMessage}</span>
                 <button
                   type="button"
@@ -669,10 +760,12 @@ export default function App() {
           )}
 
           {/* Main Content Area */}
-          <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">
+          <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+            {['operations', 'shipments', 'warehouse', 'routes', 'problems'].includes(activeSection) && <DeliveryJourney current={activeSection} onNavigate={(section) => section === 'shipments' ? openShipments() : navigateTo(section)} />}
             {activeSection === 'operations' && (
               <OperationsDashboard
                 state={state}
+                onOpenShipments={openShipments}
                 onRunDemo={handleStartDemo}
                 isDemoRunning={demoPhase === 'running'}
                 onNavigate={navigateTo}
@@ -682,6 +775,8 @@ export default function App() {
 
             {activeSection === 'shipments' && (
               <ShipmentsView
+                initialStatusFilter={shipmentViewFilter}
+                onNavigate={navigateTo}
                 shipments={state.shipments}
                 branches={state.branches}
                 couriers={state.couriers}
@@ -720,6 +815,8 @@ export default function App() {
 
             {activeSection === 'routes' && (
               <RoutesFleetView
+                onNavigate={navigateTo}
+                openPlannerTrigger={openPlannerTrigger}
                 branches={state.branches}
                 couriers={state.couriers}
                 vehicles={state.vehicles}
@@ -745,6 +842,7 @@ export default function App() {
 
             {activeSection === 'warehouse' && (
               <WarehouseView
+                onNavigate={navigateTo}
                 shipments={state.shipments}
                 couriers={state.couriers}
                 onScanParcel={(id, stage) => {
@@ -766,6 +864,7 @@ export default function App() {
 
             {activeSection === 'problems' && (
               <ProblemsIncidentsView
+                onNavigate={navigateTo}
                 problems={state.problems}
                 onTriggerScenario={(type) => {
                   const next = logisticsApi.triggerProblemScenario(

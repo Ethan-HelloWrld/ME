@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import type { NavSection } from '../types/logistics';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -26,6 +27,8 @@ import {
 import { CourierStatusLabel, ParcelStatusLabel } from './StatusIndicator';
 
 interface RoutesFleetViewProps {
+  onNavigate: (section: NavSection) => void;
+  openPlannerTrigger?: number;
   branches: Branch[];
   couriers: Courier[];
   vehicles: Vehicle[];
@@ -41,6 +44,8 @@ interface RoutesFleetViewProps {
 }
 
 export function RoutesFleetView({
+  onNavigate,
+  openPlannerTrigger = 0,
   branches,
   couriers,
   vehicles,
@@ -52,6 +57,7 @@ export function RoutesFleetView({
 }: RoutesFleetViewProps) {
   const [selectedCourierId, setSelectedCourierId] = useState<string>(couriers[0]?.id || '');
   const [plannerOpen, setPlannerOpen] = useState(false);
+  useEffect(() => { if (openPlannerTrigger > 0) setPlannerOpen(true); }, [openPlannerTrigger]);
 
   // Route Planning Builder State (Team Manager)
   const readyParcels = useMemo(
@@ -161,36 +167,48 @@ export function RoutesFleetView({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Routes & Dispatch Planning
+          <h1 className="text-2xl font-bold text-ink-900 tracking-tight">
+            Fleet & Routes
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Plan multi-parcel routes, assign loads to couriers, and monitor stop estimates (only couriers confirm deliveries with drop-off photos)
+            Plan delivery sequences, assign parcels to couriers, and monitor fleet progress and arrival estimates.
           </p>
         </div>
 
         <button
           type="button"
+          aria-expanded={plannerOpen}
+          aria-controls="manager-route-planner"
           onClick={() => {
             setPlannerOpen((v) => !v);
             setConfirmAssignOpen(false);
           }}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition-colors whitespace-nowrap"
+          className="btn-primary"
         >
           <Plus className="w-4 h-4" aria-hidden="true" />
           <span>{plannerOpen ? 'Hide Route Planner' : 'Plan & Assign Route'}</span>
         </button>
       </div>
 
+      <div className="rounded-lg border-l-4 border-signal-500 bg-signal-100 px-4 py-3 text-sm text-ink-900">
+        <strong>Next step: </strong>{plannerOpen ? (chosenParcels.length ? 'Compare the route options, check arrival risks, then review and confirm assignment.' : 'Choose parcels and a courier to compare delivery sequences.') : readyParcels.length ? `${readyParcels.length} unassigned parcel(s) available. Open the route planner to build the next run.` : 'Select a courier below to inspect their stop schedule.'}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <button type="button" onClick={() => onNavigate('warehouse')} className="text-xs font-semibold text-ink-700 underline underline-offset-4">Back to Warehouse</button>
+        <button type="button" onClick={() => onNavigate('problems')} className="btn-secondary btn-sm">Review Problems & Incidents</button>
+      </div>
+
       {/* Multi-Parcel Route Planner Drawer */}
       {plannerOpen && (
         <section
+          id="manager-route-planner"
           aria-label="Manager Route Planner"
           className="bg-white border border-amber-300 rounded-xl p-5 space-y-5"
         >
           <div className="flex flex-wrap items-start justify-between gap-4 pb-3 border-b border-slate-100">
             <div>
-              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <h2 className="text-base font-bold text-ink-900 flex items-center gap-2">
                 <RouteIcon className="w-4 h-4 text-amber-600" aria-hidden="true" />
                 <span>Plan & Assign Multi-Parcel Route</span>
               </h2>
@@ -198,24 +216,24 @@ export function RoutesFleetView({
                 Select branch/warehouse parcels to travel together, compare route order options & point-to-point estimates, and assign to a courier’s mobile app.
               </p>
             </div>
-            <div className="flex items-center gap-3 text-xs">
-              <label className="flex items-center gap-1.5 text-slate-600">
-                <span>Buffer (min):</span>
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <label className="flex flex-wrap items-center gap-1.5 text-ink-700 max-w-full">
+                <span>Extra time per stop (min):</span>
                 <input
                   type="number"
                   min={0}
                   max={60}
                   value={bufferMinutes}
                   onChange={(e) => setBufferMinutes(Number(e.target.value))}
-                  className="w-16 px-2 py-1 font-mono border border-slate-200 rounded-md"
+                  className="w-16 px-2 py-1 font-mono border border-line rounded-md"
                 />
               </label>
-              <label className="flex items-center gap-1.5 text-slate-600">
-                <span>Assign Courier:</span>
+              <label className="flex flex-wrap items-center gap-1.5 text-ink-700 max-w-full">
+                <span>Courier:</span>
                 <select
                   value={plannerCourierId}
                   onChange={(e) => setPlannerCourierId(e.target.value)}
-                  className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-md font-medium text-slate-900"
+                  className="field-input w-full sm:w-auto max-w-full text-xs"
                 >
                   {couriers.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -234,8 +252,8 @@ export function RoutesFleetView({
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               {/* Parcel Selector */}
-              <div className="lg:col-span-5 space-y-2.5">
-                <div className="text-xs font-semibold text-slate-700">
+              <div className="lg:col-span-5 min-w-0 space-y-2.5">
+                <div className="text-xs font-semibold text-ink-700">
                   1. Select Parcels Traveling Together ({selectedParcelIds.length} selected)
                 </div>
                 <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
@@ -246,8 +264,8 @@ export function RoutesFleetView({
                         key={p.id}
                         className={`flex items-start gap-2.5 p-3 rounded-lg border cursor-pointer text-xs transition-colors ${
                           checked
-                            ? 'border-slate-900 bg-slate-50'
-                            : 'border-slate-200 hover:bg-slate-50'
+                            ? 'border-slate-900 bg-canvas'
+                            : 'border-line hover:bg-canvas'
                         }`}
                       >
                         <input
@@ -257,13 +275,13 @@ export function RoutesFleetView({
                           className="mt-0.5"
                         />
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono font-semibold text-slate-900">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-mono font-semibold text-ink-900">
                               {p.trackingNumber}
                             </span>
-                            <ParcelStatusLabel status={p.status} />
+                            <ParcelStatusLabel pill status={p.status} />
                           </div>
-                          <div className="text-slate-700 mt-0.5 truncate">
+                          <div className="text-ink-700 mt-0.5 truncate">
                             {p.recipientName} · {p.deliveryAddress}
                           </div>
                           <div className="text-[11px] text-slate-500 mt-0.5">
@@ -277,14 +295,14 @@ export function RoutesFleetView({
               </div>
 
               {/* Suggested Route Comparison & Stop Order */}
-              <div className="lg:col-span-7 space-y-3">
-                <div className="text-xs font-semibold text-slate-700">
-                  2. Compare Route Options & Point-to-Point Estimates
+              <div className="lg:col-span-7 min-w-0 space-y-3">
+                <div className="text-xs font-semibold text-ink-700">
+                  2. Compare routes and arrival estimates
                 </div>
 
                 {suggestedOptions.length === 0 ? (
-                  <div className="p-6 border border-dashed border-slate-200 rounded-lg text-center text-xs text-slate-400">
-                    Select one or more parcels on the left to compute route options and travel estimates.
+                  <div className="p-6 border border-dashed border-line rounded-lg text-center text-xs text-slate-400">
+                    Select one or more parcels to compute route options and travel estimates.
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -293,11 +311,12 @@ export function RoutesFleetView({
                         <button
                           key={opt.id}
                           type="button"
+                          aria-pressed={activePreview?.id === opt.id}
                           onClick={() => setSelectedStrategyId(opt.id)}
                           className={`p-2.5 rounded-lg border text-left text-xs transition-colors flex-1 min-w-[160px] ${
                             activePreview?.id === opt.id
-                              ? 'border-slate-900 bg-slate-900 text-white'
-                              : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-900'
+                              ? 'border-slate-900 bg-ink-900 text-white'
+                              : 'border-line bg-white hover:bg-canvas text-ink-900'
                           }`}
                         >
                           <div className="font-semibold">{opt.label}</div>
@@ -322,18 +341,18 @@ export function RoutesFleetView({
                     </div>
 
                     {activePreview && (
-                      <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 text-xs">
+                      <div className="border border-line rounded-lg divide-y divide-slate-100 text-xs">
                         {activePreview.legs.map((leg, idx) => (
                           <div
                             key={leg.shipmentId}
                             className="p-3 flex flex-wrap items-center justify-between gap-3"
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
-                              <span className="w-5 h-5 rounded-full bg-slate-900 text-white text-[11px] font-mono font-bold flex items-center justify-center shrink-0">
+                              <span className="w-5 h-5 rounded-full bg-ink-900 text-white text-[11px] font-mono font-bold flex items-center justify-center shrink-0">
                                 {idx + 1}
                               </span>
                               <div className="min-w-0">
-                                <div className="font-semibold text-slate-900 truncate">
+                                <div className="font-semibold text-ink-900 truncate">
                                   {leg.trackingNumber} · {leg.address}
                                 </div>
                                 <div className="text-[11px] text-slate-500">
@@ -349,7 +368,7 @@ export function RoutesFleetView({
                                   leg.atRisk ? 'text-red-700' : 'text-emerald-700'
                                 }`}
                               >
-                                Est. {leg.estimatedArrival}
+                                Arrival {leg.estimatedArrival}
                               </span>
                               <div className="flex items-center gap-1">
                                 <button
@@ -357,7 +376,7 @@ export function RoutesFleetView({
                                   disabled={idx === 0}
                                   onClick={() => moveCustomStop(leg.shipmentId, -1)}
                                   aria-label="Move stop up"
-                                  className="p-1 border border-slate-200 rounded-sm disabled:opacity-30 hover:bg-slate-100"
+                                  className="p-1 border border-line rounded-sm disabled:opacity-30 hover:bg-slate-100"
                                 >
                                   <ArrowUp className="w-3 h-3" />
                                 </button>
@@ -366,7 +385,7 @@ export function RoutesFleetView({
                                   disabled={idx === activePreview.legs.length - 1}
                                   onClick={() => moveCustomStop(leg.shipmentId, 1)}
                                   aria-label="Move stop down"
-                                  className="p-1 border border-slate-200 rounded-sm disabled:opacity-30 hover:bg-slate-100"
+                                  className="p-1 border border-line rounded-sm disabled:opacity-30 hover:bg-slate-100"
                                 >
                                   <ArrowDown className="w-3 h-3" />
                                 </button>
@@ -382,14 +401,14 @@ export function RoutesFleetView({
                         <button
                           type="button"
                           onClick={() => setConfirmAssignOpen(true)}
-                          className="px-4 py-2 text-xs font-semibold text-white bg-amber-600 rounded-lg hover:bg-amber-700"
+                          className="btn-primary btn-sm"
                         >
                           Review & Assign Route to Courier
                         </button>
                       </div>
                     ) : (
                       <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-3 text-xs">
-                        <div className="text-slate-900">
+                        <div className="text-ink-900">
                           Confirm assigning <strong>{activePreview?.legs.length}</strong> parcel(s) in this stop sequence to{' '}
                           <strong>
                             {couriers.find((c) => c.id === plannerCourierId)?.name}
@@ -400,7 +419,7 @@ export function RoutesFleetView({
                           <button
                             type="button"
                             onClick={() => setConfirmAssignOpen(false)}
-                            className="px-3 py-1.5 bg-white border border-slate-200 rounded-md"
+                            className="px-3 py-1.5 bg-white border border-line rounded-md"
                           >
                             Cancel
                           </button>
@@ -427,8 +446,10 @@ export function RoutesFleetView({
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         <section
           aria-label="Courier Fleet Roster"
-          className="xl:col-span-5 space-y-3"
+          className="xl:col-span-5 min-w-0 space-y-3"
         >
+          <div><h2 className="text-base font-semibold text-ink-900">Couriers and vehicles</h2><p className="text-xs text-slate-500 mt-1">Select a courier to inspect their assigned stops and delivery risks.</p></div>
+          {couriers.length === 0 && <p className="card p-5 text-sm text-ink-700">No couriers available for assignment.</p>}
           {couriers.map((courier) => {
             const vehicle = vehicles.find((v) => v.id === courier.vehicleId);
             const route = routes.find((r) => r.id === courier.routeId);
@@ -439,16 +460,17 @@ export function RoutesFleetView({
               <button
                 key={courier.id}
                 type="button"
+                aria-pressed={isSelected}
                 onClick={() => setSelectedCourierId(courier.id)}
-                className={`w-full text-left p-4 rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-slate-900 ${
+                className={`w-full text-left p-4 rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-signal-500 ${
                   isSelected
                     ? 'bg-white border-slate-900 shadow-xs'
-                    : 'bg-white border-slate-200 hover:border-slate-300'
+                    : 'bg-white border-line hover:border-slate-300'
                 }`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <div className="text-sm font-semibold text-slate-900">
+                    <div className="text-sm font-semibold text-ink-900">
                       {courier.name}
                     </div>
                     <div className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-2">
@@ -457,7 +479,7 @@ export function RoutesFleetView({
                       <span className="font-mono">{courier.shift}</span>
                     </div>
                   </div>
-                  <CourierStatusLabel status={courier.status} />
+                  <CourierStatusLabel pill status={courier.status} />
                 </div>
 
                 {vehicle && (
@@ -493,18 +515,18 @@ export function RoutesFleetView({
         {activeCourier && activeRoute && (
           <section
             aria-label="Route Stop Schedule"
-            className="xl:col-span-7 bg-white border border-slate-200 rounded-xl p-5 space-y-5"
+            className="xl:col-span-7 min-w-0 card p-5 space-y-5"
           >
             <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-100">
               <div>
                 <div className="text-xs font-medium text-slate-500">
                   {activeRoute.zone}
                 </div>
-                <h2 className="text-lg font-bold text-slate-900 mt-0.5">
+                <h2 className="text-lg font-bold text-ink-900 mt-0.5">
                   {activeRoute.name} — {activeCourier.name}
                 </h2>
                 <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-slate-600">
-                  <CourierStatusLabel status={activeCourier.status} />
+                  <CourierStatusLabel pill status={activeCourier.status} />
                   <span aria-hidden="true">·</span>
                   <span className="inline-flex items-center gap-1 font-mono">
                     <Phone className="w-3 h-3 text-slate-400" aria-hidden="true" />
@@ -519,14 +541,18 @@ export function RoutesFleetView({
                 </div>
               </div>
 
-              <div className="text-right text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+              <div className="text-right text-[11px] text-slate-500 bg-canvas border border-line rounded-lg px-3 py-2">
                 Delivery confirmation & drop-off photos
-                <div className="font-semibold text-slate-700">
+                <div className="font-semibold text-ink-700">
                   Completed exclusively in Courier PWA
                 </div>
               </div>
             </div>
 
+            <div aria-label="Stop status legend" className="flex flex-wrap gap-2 text-xs">
+              <span className="badge-neutral">Pending</span><span className="badge-signal">In progress</span><span className="badge-success">Completed</span><span className="badge-danger">Delayed / at risk</span>
+              <p className="w-full text-slate-500">Stops are numbered in delivery order. Arrival times are estimates; red highlights need review.</p>
+            </div>
             {activeRoute.stops.length === 0 ? (
               <div className="py-10 text-center text-xs text-slate-500">
                 No stops assigned to this route yet. Use Plan & Assign Route above.
@@ -545,7 +571,7 @@ export function RoutesFleetView({
                           ? 'border-amber-300 bg-amber-50/40'
                           : stop.status === 'Delayed' || stop.scheduleStatus === 'At risk'
                             ? 'border-red-200 bg-red-50/40'
-                            : 'border-slate-200 bg-white'
+                            : 'border-line bg-white'
                       }`}
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -558,13 +584,13 @@ export function RoutesFleetView({
                                   ? 'bg-red-600 text-white'
                                   : stop.status === 'In progress'
                                     ? 'bg-amber-600 text-white'
-                                    : 'bg-slate-200 text-slate-700'
+                                    : 'bg-slate-200 text-ink-700'
                             }`}
                           >
                             {stop.sequence}
                           </span>
                           <div>
-                            <div className="text-sm font-semibold text-slate-900 flex items-center gap-1.5">
+                            <div className="text-sm font-semibold text-ink-900 flex items-center gap-1.5">
                               <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
                               <span>{stop.address}</span>
                             </div>
@@ -588,7 +614,7 @@ export function RoutesFleetView({
                         </div>
 
                         <div className="text-right text-xs">
-                          <div className="inline-flex items-center gap-1 font-mono font-semibold text-slate-900 tabular-nums">
+                          <div className="inline-flex items-center gap-1 font-mono font-semibold text-ink-900 tabular-nums">
                             {stop.status === 'Completed' ? (
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
                             ) : (
@@ -617,7 +643,7 @@ export function RoutesFleetView({
                                 <button
                                   type="button"
                                   onClick={() => onSelectShipment(sh.id)}
-                                  className="font-mono font-semibold text-slate-900 underline decoration-slate-300 hover:decoration-slate-900"
+                                  className="font-mono font-semibold text-ink-900 underline decoration-slate-300 hover:decoration-slate-900"
                                 >
                                   {sh.trackingNumber}
                                 </button>
@@ -625,7 +651,7 @@ export function RoutesFleetView({
                                   {sh.recipientName} — {sh.parcelDescription}
                                 </span>
                               </div>
-                              <ParcelStatusLabel status={sh.status} />
+                              <ParcelStatusLabel pill status={sh.status} />
                             </div>
                           ))}
                         </div>

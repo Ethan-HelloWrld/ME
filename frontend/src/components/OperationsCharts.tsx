@@ -47,7 +47,7 @@ export function OperationsCharts({ shipments, onNavigate }: OperationsChartsProp
   ).length;
 
   const warehouseStages = [
-    { label: 'Incoming manifest (Created)', count: incomingCount, barColor: 'bg-slate-500' },
+    { label: 'Incoming manifest (Created)', count: incomingCount, barColor: 'bg-canvas0' },
     { label: 'Waiting to sort (At warehouse)', count: waitingSortCount, barColor: 'bg-sky-600' },
     { label: 'Staged for dispatch (Sorted)', count: sortedCount, barColor: 'bg-amber-600' },
     { label: 'Active on road (Out / Rescheduled)', count: dispatchedCount, barColor: 'bg-emerald-600' },
@@ -57,10 +57,10 @@ export function OperationsCharts({ shipments, onNavigate }: OperationsChartsProp
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       {/* Chart 1: Delivery Success & SLA Performance */}
-      <section className="bg-white border border-slate-200 rounded-xl p-5">
+      <section className="card p-5">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-ink-900">
               Delivery Success & SLA Performance
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -68,7 +68,7 @@ export function OperationsCharts({ shipments, onNavigate }: OperationsChartsProp
             </p>
           </div>
           <div className="text-right">
-            <div className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
+            <div className="text-2xl font-bold font-mono text-ink-900 tabular-nums">
               {slaRate}%
             </div>
             <div className="text-[11px] text-slate-500">On-SLA compliance</div>
@@ -85,7 +85,7 @@ export function OperationsCharts({ shipments, onNavigate }: OperationsChartsProp
           </div>
           <div>
             <div className="text-xs text-slate-500">Delivered today</div>
-            <div className="text-lg font-semibold font-mono text-slate-900 tabular-nums mt-0.5">
+            <div className="text-lg font-semibold font-mono text-ink-900 tabular-nums mt-0.5">
               {delivered} / {total}
             </div>
           </div>
@@ -103,7 +103,7 @@ export function OperationsCharts({ shipments, onNavigate }: OperationsChartsProp
             <span>Hourly stop completion vs. scheduled load</span>
             <div className="flex items-center gap-3">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-slate-900 inline-block" aria-hidden="true" />
+                <span className="w-2.5 h-2.5 rounded-xs bg-ink-900 inline-block" aria-hidden="true" />
                 Delivered
               </span>
               <span className="inline-flex items-center gap-1.5">
@@ -120,7 +120,7 @@ export function OperationsCharts({ shipments, onNavigate }: OperationsChartsProp
                 <div key={slot.hour} className="flex flex-col items-center gap-1.5 h-full justify-end">
                   <div className="w-full flex items-end justify-center gap-1 h-20">
                     <div
-                      className="w-3.5 bg-slate-900 rounded-t-xs transition-all"
+                      className="w-3.5 bg-ink-900 rounded-t-xs transition-all"
                       style={{ height: `${Math.max(deliveredPct, slot.delivered > 0 ? 12 : 4)}%` }}
                       title={`${slot.delivered} delivered`}
                     />
@@ -141,11 +141,11 @@ export function OperationsCharts({ shipments, onNavigate }: OperationsChartsProp
       </section>
 
       {/* Chart 2: Warehouse Backlog & Pipeline */}
-      <section className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between">
+      <section className="card p-5 flex flex-col justify-between">
         <div>
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-base font-semibold text-ink-900">
                 Warehouse Backlog & Dispatch Pipeline
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
@@ -153,7 +153,7 @@ export function OperationsCharts({ shipments, onNavigate }: OperationsChartsProp
               </p>
             </div>
             <div className="text-right">
-              <div className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
+              <div className="text-2xl font-bold font-mono text-ink-900 tabular-nums">
                 {incomingCount + waitingSortCount + sortedCount}
               </div>
               <div className="text-[11px] text-slate-500">In hub pipeline</div>
@@ -166,8 +166,8 @@ export function OperationsCharts({ shipments, onNavigate }: OperationsChartsProp
               return (
                 <div key={stage.label}>
                   <div className="flex items-center justify-between text-xs mb-1.5">
-                    <span className="font-medium text-slate-700">{stage.label}</span>
-                    <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                    <span className="font-medium text-ink-700">{stage.label}</span>
+                    <span className="font-mono font-semibold text-ink-900 tabular-nums">
                       {stage.count} {stage.count === 1 ? 'parcel' : 'parcels'}
                     </span>
                   </div>
@@ -193,7 +193,7 @@ export function OperationsCharts({ shipments, onNavigate }: OperationsChartsProp
             <button
               type="button"
               onClick={() => onNavigate('warehouse')}
-              className="font-medium text-slate-900 underline underline-offset-4 hover:text-amber-700"
+              className="font-medium text-ink-900 underline underline-offset-4 hover:text-amber-700"
             >
               Manage Warehouse Queue
             </button>

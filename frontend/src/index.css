@@ -1,5 +1,19 @@
 @import "tailwindcss";
 
+/* DEE-Go design tokens: dispatch-board palette */
+@theme {
+  --color-ink-950: #0a1726;
+  --color-ink-900: #0f2236;
+  --color-ink-800: #17304a;
+  --color-ink-700: #24425f;
+  --color-ink-300: #9fb0c2;
+  --color-canvas: #f3f5f7;
+  --color-line: #dde3e9;
+  --color-signal-500: #f2a900;
+  --color-signal-600: #d18f00;
+  --color-signal-100: #fdf2d3;
+}
+
 @layer base {
   :root {
     --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
@@ -9,8 +23,15 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #f8fafc;
-    color: #0f172a;
+    background-color: var(--color-canvas);
+    color: var(--color-ink-900);
+  }
+
+  button, a, input, select, textarea {
+    &:focus-visible {
+      outline: 2px solid var(--color-signal-500);
+      outline-offset: 3px;
+    }
   }
 
   h1, h2, h3, h4, .font-display {
@@ -23,14 +44,56 @@
   }
 }
 
+/* Shared component utilities (usable with responsive/state variants) */
+/* Buttons */
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal-500 disabled:cursor-not-allowed disabled:opacity-60;
+}
+@utility btn-primary {
+  @apply btn bg-ink-900 text-white hover:bg-ink-800;
+}
+@utility btn-secondary {
+  @apply btn border border-line bg-white text-ink-900 hover:bg-canvas;
+}
+@utility btn-sm {
+  @apply px-3 py-2 text-xs;
+}
+
+/* Form fields */
+@utility field-label {
+  @apply mb-1.5 block text-xs font-semibold text-ink-700;
+}
+@utility field-input {
+  @apply w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-sm text-ink-900 placeholder:text-slate-400 transition-colors focus:border-ink-700 focus:outline-none focus:ring-3 focus:ring-signal-500/30 disabled:bg-canvas disabled:text-slate-500;
+}
+
+/* Surfaces */
+@utility card {
+  @apply rounded-xl border border-line bg-white;
+}
+
+/* Status badges */
+@utility badge {
+  @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums;
+}
+@utility badge-neutral { @apply badge bg-slate-100 text-slate-700; }
+@utility badge-signal { @apply badge bg-signal-100 text-amber-900; }
+@utility badge-success { @apply badge bg-emerald-50 text-emerald-800; }
+@utility badge-danger { @apply badge bg-red-50 text-red-700; }
+
+/* Alerts */
+@utility alert-error {
+  @apply rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
 .guide-highlight-ring {
-  outline: 2px solid #d97706;
+  outline: 2px solid var(--color-signal-500);
   outline-offset: 3px;
-  box-shadow: 0 0 0 6px rgba(217, 119, 6, 0.16);
+  box-shadow: 0 0 0 6px rgb(242 169 0 / 0.16);
   border-radius: 0.5rem;
   transition: box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
