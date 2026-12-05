@@ -1,3 +1,10 @@
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# OS
 .DS_Store
 
+# Shell scripts (may contain local dev config)
 *.sh

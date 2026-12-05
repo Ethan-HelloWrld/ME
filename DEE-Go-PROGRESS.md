@@ -16,6 +16,45 @@ Related docs:
 
 ## Changelog
 
+### 2026-12-05 16:14 (UTC+8) — `tracking-service` record event + history
+
+**Status:** Phase 2 scan spine (tracking half) works. Nacos on.
+
+**Verified**
+
+- Health **UP** on `:8083`
+- `POST /tracking/events` → `200` with event `id`, `ARRIVED`, etc.
+- `GET /tracking/{trackingNo}` → JSON array of events
+- Flyway: `tracking_db.tracking_event` present
+- Package layout: `com.deego.tracking.*` (had to fix folders + kill stale process on 8083)
+
+**Not done yet**
+
+- Feign call to `shipment-service` to refresh `shipment.status` when an event is recorded
+- RocketMQ `parcel.status_changed` / notification fan-out
+
+### 2026-12-05 15:18 (UTC+8) — `shipment-service` create + get by tracking number
+
+**Status:** Phase 1 booking spine works. Nacos left **enabled** (starts cleanly).
+
+**Verified**
+
+- `shipment-service` on port **8082**, health **UP**
+- `POST /shipments` creates a row, assigns `trackingNo` (e.g. `DG20261205-4821`), status `CREATED`, `labelUrl`
+- `GET /shipments/{trackingNo}` returns the shipment (404 only if the id is wrong / placeholder)
+
+**What’s in `shipment-service` now**
+
+| Area | Done |
+|---|---|
+| Package | `com.deego.shipment` |
+| Create / get / label stub | `ShipmentController` → `ShipmentService` |
+| Persistence | MyBatis-Plus + `shipment` table (Flyway `V1__init.sql`) |
+| Tracking number | `DG` + `yyyyMMdd` + `-` + 4 digits |
+| Auth on this service | Not yet — `organizationId` passed in the body for now |
+
+**Next:** `tracking-service` — append-only scan events, then optionally Feign back to update shipment status.
+
 ### 2026-12-05 14:40 (UTC+8) — Stack aligned on Spring Boot 3.2 so Nacos can work
 
 **Status:** All 11 services moved from Boot 4.2 to a matching Spring Cloud Alibaba stack. Needs a build + run check on the Mac.
