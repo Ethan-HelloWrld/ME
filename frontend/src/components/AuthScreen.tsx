@@ -148,130 +148,131 @@ export function AuthScreen({
     Exclude<UserRole, 'receiver'>,
     { label: string; Icon: typeof Building2 }
   > = {
-    manager: { label: 'Team Member / Operations Manager', Icon: ShieldAlert },
-    courier: { label: 'Courier Mobile App (PWA)', Icon: Truck },
+    manager: { label: 'Manager workspace', Icon: ShieldAlert },
+    courier: { label: 'Courier app', Icon: Truck },
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col justify-between p-4 sm:p-8">
-      <header className="max-w-5xl w-full mx-auto flex flex-wrap items-center justify-between gap-4">
+    <div className="min-h-screen bg-canvas text-ink-900 flex flex-col justify-between p-4 sm:p-8">
+      <header className="max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="font-display text-xl font-bold tracking-tight text-slate-900">
+          <div className="font-display text-2xl font-bold tracking-tight text-ink-900 border-l-4 border-signal-500 pl-3">
             DEE-Go
           </div>
           <div className="text-xs text-slate-500">
-            Multi-company delivery platform · Active business:{' '}
+            Delivery workspace ·{' '}
             <strong className="text-slate-800">Sahara Deliveries</strong>
           </div>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <PWAInstallButton label="Install Courier PWA" />
           <button
             type="button"
             onClick={onEnterReceiverTracking}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-900 bg-white border border-slate-200 rounded-lg hover:bg-slate-100"
+            className="btn-secondary btn-sm"
           >
             <Search className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
-            <span>Receiver Tracking (No Account)</span>
+            <span>Track a parcel</span>
           </button>
         </div>
       </header>
 
-      <main className="max-w-5xl w-full mx-auto my-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left: Platform Model & Role Overview */}
-        <section className="lg:col-span-5 space-y-5 pt-2">
+      <main className="max-w-6xl w-full mx-auto my-8 sm:my-12 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-start">
+        {/* Dispatch identity and workspace overview */}
+        <section className="order-2 lg:order-1 lg:col-span-5 rounded-2xl bg-ink-950 text-white p-6 sm:p-8 lg:py-10 space-y-8">
+          <div className="flex items-center gap-3 text-ink-300 text-sm">
+            <Truck className="h-5 w-5 text-signal-500" aria-hidden="true" />
+            Sahara Deliveries
+          </div>
           <div>
-            <h1 className="text-3xl font-bold text-slate-900 tracking-tight text-balance">
-              Branch-to-doorstep delivery management on one platform.
+            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight leading-tight text-balance">
+              Every parcel. Every stop. One clear view.
             </h1>
-            <p className="text-sm text-slate-600 mt-3 leading-relaxed">
-              This interactive demo models <strong>Sahara Deliveries</strong> operating multiple Sunport Metro branches, couriers, and fleet routes on <strong>DEE-Go</strong>—designed for future Spring Cloud services on Vultr and Vercel hosting.
+            <p className="text-sm text-ink-300 mt-4 leading-relaxed">
+              Keep your branches, couriers, and deliveries moving together across Sunport Metro.
             </p>
           </div>
-
-          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 text-xs">
-            <div className="font-semibold text-slate-900">
-              Three roles in DEE-Go
-            </div>
-            <ul className="space-y-2 text-slate-600">
-              <li>
-                <strong className="text-slate-900">1. Team Member / Manager:</strong>{' '}
-                Create shipments from saved branch addresses, manage branches, plan & assign courier routes, review auto-detected schedule risks, and inspect reports.
-              </li>
-              <li>
-                <strong className="text-slate-900">2. Courier (Installable PWA):</strong>{' '}
-                Scan parcel QR codes to accept custody (locking shipment details), preview multi-parcel routes, follow stops, and confirm drop-offs with photo proof.
-              </li>
-              <li>
-                <strong className="text-slate-900">3. Receiver:</strong>{' '}
-                Open tracking links or enter a tracking number (`SD-2026-1041`), complete a simulated email check, inspect status/photo proof, or request a reschedule.
-              </li>
-            </ul>
+          <div className="hidden lg:block divide-y divide-ink-800">
+            {[
+              { Icon: Building2, title: 'Manage the dispatch floor', detail: 'Register shipments, assign routes, and review delivery risks.' },
+              { Icon: Truck, title: 'Take the route with you', detail: 'Scan parcels, follow stops, and capture proof of delivery.' },
+              { Icon: Search, title: 'Keep receivers informed', detail: 'Track a parcel, view delivery updates, or request a new time.' },
+            ].map(({ Icon, title, detail }) => (
+              <div key={title} className="flex gap-4 py-4">
+                <Icon className="h-5 w-5 shrink-0 text-signal-500 mt-0.5" aria-hidden="true" />
+                <div><h2 className="text-sm font-semibold">{title}</h2><p className="text-xs leading-relaxed text-ink-300 mt-1">{detail}</p></div>
+              </div>
+            ))}
           </div>
-
           {mock ? (
-            <div className="text-xs text-slate-600 bg-amber-50 border border-amber-200 rounded-lg p-3">
-              <strong>Demo Notice:</strong> Login and sign-up below simulate role switching locally in browser storage. No real authentication, email sending, live GPS, or external notification dispatch is active.
+            <div className="text-xs leading-relaxed text-ink-900 bg-signal-100 rounded-lg p-4">
+              <strong>Demo Notice:</strong> Explore with sample accounts. Sign-in is simulated; delivery data stays in this browser. GPS, email, and notifications are simulated.
             </div>
           ) : (
-            <div className="text-xs text-slate-600 bg-emerald-50 border border-emerald-200 rounded-lg p-3">
+            <div className="text-xs text-ink-700 bg-emerald-50 border border-emerald-200 rounded-lg p-3">
               <strong>Live sign-in:</strong> Accounts are verified by the DEE-Go user service. Operations data in the workspace is still sample data for now.
             </div>
           )}
         </section>
 
         {/* Right: Auth Card */}
-        <section className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
+        <section className="order-1 lg:order-2 lg:col-span-7 card p-5 sm:p-8 space-y-6">
+          <div>
+            <span className="badge-signal">{mock ? 'Demo workspace' : 'Team workspace'}</span>
+            <h2 className="text-2xl font-bold tracking-tight mt-3">{authTab === 'signup' ? 'Create your account' : authTab === 'login' ? 'Log in to DEE-Go' : 'Choose your workspace'}</h2>
+            <p className="text-sm text-ink-700 mt-2">{authTab === 'signup' ? 'Choose your role and enter your team details to open your workspace.' : authTab === 'login' ? 'Sign in with your team email. Managers start on the dispatch dashboard.' : 'Choose a sample account to explore dispatch operations or courier deliveries.'}</p>
+          </div>
           <div
-            role="tablist"
+            role="group"
             aria-label="Authentication options"
-            className={`grid ${mock ? 'grid-cols-3' : 'grid-cols-2'} gap-1 p-1 bg-slate-100 rounded-lg`}
+            className={`grid ${mock ? 'grid-cols-3' : 'grid-cols-2'} gap-1 p-1 bg-canvas rounded-lg`}
           >
             {mock && (
               <button
                 type="button"
-                role="tab"
-                aria-selected={authTab === 'quick'}
+                role="button"
+                aria-pressed={authTab === 'quick'}
                 onClick={() => setAuthTab('quick')}
                 className={`py-2 text-xs font-semibold rounded-md transition-colors ${
                   authTab === 'quick'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-ink-900 shadow-xs'
+                    : 'text-ink-700 hover:text-ink-900'
                 }`}
               >
-                Demo Role Switcher
+                Demo accounts
               </button>
             )}
             <button
               type="button"
-              role="tab"
-              aria-selected={authTab === 'login'}
+              role="button"
+              aria-pressed={authTab === 'login'}
               onClick={() => setAuthTab('login')}
               className={`py-2 text-xs font-semibold rounded-md transition-colors ${
                 authTab === 'login'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-ink-900 shadow-xs'
+                  : 'text-ink-700 hover:text-ink-900'
               }`}
             >
-              {mock ? 'Demo Log In' : 'Log In'}
+              {mock ? 'Demo login' : 'Log in'}
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={authTab === 'signup'}
+              role="button"
+              aria-pressed={authTab === 'signup'}
               onClick={() => setAuthTab('signup')}
               className={`py-2 text-xs font-semibold rounded-md transition-colors ${
                 authTab === 'signup'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-ink-900 shadow-xs'
+                  : 'text-ink-700 hover:text-ink-900'
               }`}
             >
-              {mock ? 'Demo Sign Up' : 'Sign Up'}
+              {mock ? 'Demo register' : 'Register'}
             </button>
           </div>
 
           {mock && authTab === 'quick' && (
             <div className="space-y-4">
+              <p className="text-xs text-ink-700"><strong>For the full dispatch demo:</strong> choose a manager account, then use Run Demo on the dashboard.</p>
               <div className="space-y-2.5">
                 {demoAccounts.map((acc) => {
                   const meta = roleBadge[acc.role];
@@ -281,19 +282,19 @@ export function AuthScreen({
                       key={acc.id}
                       type="button"
                       onClick={() => onSelectAccount(acc)}
-                      className="w-full text-left p-3.5 rounded-xl border border-slate-200 hover:border-slate-900 hover:bg-slate-50 transition-colors flex items-center justify-between gap-3"
+                      className={`w-full text-left p-4 rounded-xl border transition-colors flex items-center justify-between gap-3 ${acc.role === 'manager' ? 'border-ink-900 bg-canvas hover:bg-signal-100' : 'border-line hover:border-ink-700 hover:bg-canvas'}`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-9 h-9 rounded-lg bg-slate-100 flex items-center justify-center shrink-0">
+                        <div className="w-9 h-9 rounded-lg bg-canvas flex items-center justify-center shrink-0">
                           <Icon className="w-4 h-4 text-slate-800" aria-hidden="true" />
                         </div>
                         <div className="min-w-0">
-                          <div className="text-sm font-semibold text-slate-900 truncate">
+                          <div className="text-sm font-semibold text-ink-900 truncate">
                             {acc.name}
                           </div>
-                          <div className="text-xs text-slate-500 truncate">
-                            {meta.label} · {acc.organization} ·{' '}
-                            <span className="font-mono">{acc.email}</span>
+                          <div className="text-xs text-ink-700 mt-1 leading-relaxed break-words">
+                            {meta.label} · {acc.organization}{' '}
+                            <span className="block text-[11px] text-slate-500 break-all">{acc.email}</span>
                           </div>
                         </div>
                       </div>
@@ -314,10 +315,10 @@ export function AuthScreen({
                       <Search className="w-4 h-4 text-amber-800" aria-hidden="true" />
                     </div>
                     <div>
-                      <div className="text-sm font-semibold text-slate-900">
+                      <div className="text-sm font-semibold text-ink-900">
                         Receiver Tracking Experience
                       </div>
-                      <div className="text-xs text-slate-600">
+                      <div className="text-xs text-ink-700">
                         Limited parcel view · Track by code or link + simulated email verification
                       </div>
                     </div>
@@ -331,36 +332,38 @@ export function AuthScreen({
           {authTab === 'login' && (
             <form onSubmit={handleLoginSubmit} className="space-y-4">
               {loginError && (
-                <div role="alert" className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg p-3">
+                <div role="alert" className="alert-error">
                   {loginError}
                 </div>
               )}
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  {mock ? 'Demo Account Email' : 'Email'}
+                <label htmlFor="login-email" className="field-label">
+                  {mock ? 'Demo account email' : 'Work email'}
                 </label>
                 <input
-                  type="email"
+                   id="login-email"
+                   type="email"
                   required
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
                   disabled={submitting}
                   autoComplete="email"
-                  className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
+                  className="field-input"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  {mock ? 'Demo Passphrase (Simulated)' : 'Password'}
+                <label htmlFor="login-password" className="field-label">
+                  {mock ? 'Demo passphrase (any value)' : 'Password'}
                 </label>
                 <input
-                  type="password"
+                   id="login-password"
+                   type="password"
                   required
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
                   disabled={submitting}
                   autoComplete={mock ? 'off' : 'current-password'}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
+                  className="field-input"
                 />
               </div>
               {mock && (
@@ -371,7 +374,7 @@ export function AuthScreen({
                     key={acc.id}
                     type="button"
                     onClick={() => setLoginEmail(acc.email)}
-                    className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded-md font-mono text-slate-700"
+                    className="px-2 py-1 bg-canvas hover:bg-slate-200 rounded-md font-mono text-ink-700 max-w-full break-all text-left"
                   >
                     {acc.role}: {acc.email}
                   </button>
@@ -382,7 +385,7 @@ export function AuthScreen({
                 type="submit"
                 disabled={submitting}
                 aria-busy={submitting}
-                className="w-full py-2.5 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 disabled:opacity-60 disabled:cursor-not-allowed"
+                className="btn-primary w-full whitespace-normal min-h-11"
               >
                 {submitting
                   ? 'Signing in…'
@@ -395,37 +398,40 @@ export function AuthScreen({
 
           {authTab === 'signup' && (
             <form onSubmit={handleSignUpSubmit} className="space-y-4">
+              <p className="text-xs text-ink-700">All fields are required. Choose Manager for the dispatch workspace or Courier for delivery tasks.</p>
               {signUpError && (
-                <div role="alert" className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg p-3">
+                <div role="alert" className="alert-error">
                   {signUpError}
                 </div>
               )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="register-name" className="field-label">
                     Full Name
                   </label>
                   <input
-                    type="text"
+                     id="register-name"
+                     type="text"
                     required
                     value={signUpName}
                     onChange={(e) => setSignUpName(e.target.value)}
                     disabled={submitting}
                     placeholder="e.g. Jordan Lee"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
+                    className="field-input"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="register-role" className="field-label">
                     Account Role
                   </label>
                   <select
-                    value={signUpRole}
+                     id="register-role"
+                     value={signUpRole}
                     disabled={submitting}
                     onChange={(e) =>
                       setSignUpRole(e.target.value as 'manager' | 'courier')
                     }
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
+                    className="field-input"
                   >
                     <option value="manager">Team Member / Manager</option>
                     <option value="courier">Courier Driver</option>
@@ -433,41 +439,44 @@ export function AuthScreen({
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label htmlFor="register-company" className="field-label">
                   Delivery Company / Team Name
                 </label>
                 <input
-                  type="text"
+                   id="register-company"
+                   type="text"
                   required
                   value={signUpOrg}
                   onChange={(e) => setSignUpOrg(e.target.value)}
                   disabled={submitting}
                   placeholder="e.g. Sahara Deliveries"
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
+                  className="field-input"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label htmlFor="register-email" className="field-label">
                   Email Address
                 </label>
                 <input
-                  type="email"
+                   id="register-email"
+                   type="email"
                   required
                   value={signUpEmail}
                   onChange={(e) => setSignUpEmail(e.target.value)}
                   disabled={submitting}
                   autoComplete="email"
                   placeholder="jordan@saharadeliveries.demo"
-                  className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
+                  className="field-input"
                 />
               </div>
               {!mock && (
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="register-password" className="field-label">
                     Password ({PASSWORD_MIN_LENGTH}–{PASSWORD_MAX_LENGTH} characters)
                   </label>
                   <input
-                    type="password"
+                     id="register-password"
+                     type="password"
                     required
                     minLength={PASSWORD_MIN_LENGTH}
                     maxLength={PASSWORD_MAX_LENGTH}
@@ -475,7 +484,7 @@ export function AuthScreen({
                     onChange={(e) => setSignUpPassword(e.target.value)}
                     disabled={submitting}
                     autoComplete="new-password"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
+                    className="field-input"
                   />
                 </div>
               )}
@@ -483,15 +492,15 @@ export function AuthScreen({
                 type="submit"
                 disabled={submitting}
                 aria-busy={submitting}
-                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 disabled:opacity-60 disabled:cursor-not-allowed"
+                className="btn-primary w-full whitespace-normal min-h-11"
               >
                 <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>
                   {submitting
                     ? 'Creating account…'
                     : mock
-                      ? 'Create Demo Account & Enter Workspace'
-                      : 'Create Account & Enter Workspace'}
+                      ? 'Create demo account'
+                      : 'Create account'}
                 </span>
               </button>
             </form>
@@ -499,9 +508,9 @@ export function AuthScreen({
         </section>
       </main>
 
-      <footer className="max-w-5xl w-full mx-auto text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-slate-200">
+      <footer className="max-w-6xl w-full mx-auto text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-line">
         <span>DEE-Go Delivery Platform · Sahara Deliveries Demo</span>
-        <span>Frontend for Vercel · API-ready for Spring Cloud on Vultr</span>
+        <span>Branches, routes, and deliveries in one workspace</span>
       </footer>
     </div>
   );

@@ -12,6 +12,7 @@ import { Courier, ParcelStatus } from '../types/logistics';
 
 interface ParcelStatusBadgeProps {
   status: ParcelStatus;
+  pill?: boolean;
 }
 
 const PARCEL_STATUS_STYLE: Record<
@@ -28,11 +29,11 @@ const PARCEL_STATUS_STYLE: Record<
   Rescheduled: { color: 'text-amber-700', Icon: RefreshCw },
 };
 
-export function ParcelStatusLabel({ status }: ParcelStatusBadgeProps) {
+export function ParcelStatusLabel({ status, pill = false }: ParcelStatusBadgeProps) {
   const config = PARCEL_STATUS_STYLE[status] || PARCEL_STATUS_STYLE.Created;
   const Icon = config.Icon;
   return (
-    <span className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${config.color}`}>
+    <span className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${pill ? `rounded-full border px-2 py-1 ${config.color.includes('red') ? 'bg-red-50 border-red-200' : config.color.includes('emerald') ? 'bg-emerald-50 border-emerald-200' : config.color.includes('amber') ? 'bg-signal-100 border-signal-500/30' : 'bg-canvas border-line'}` : ''} ${config.color}`}>
       <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
       <span>{status}</span>
     </span>
@@ -49,11 +50,11 @@ const COURIER_STATUS_STYLE: Record<
   Completed: { color: 'text-slate-600', Icon: CheckCircle2 },
 };
 
-export function CourierStatusLabel({ status }: { status: Courier['status'] }) {
+export function CourierStatusLabel({ status, pill = false }: { status: Courier['status']; pill?: boolean }) {
   const config = COURIER_STATUS_STYLE[status];
   const Icon = config.Icon;
   return (
-    <span className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${config.color}`}>
+    <span className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${pill ? `rounded-full border px-2 py-1 ${config.color.includes('red') ? 'bg-red-50 border-red-200' : config.color.includes('emerald') ? 'bg-emerald-50 border-emerald-200' : config.color.includes('amber') ? 'bg-signal-100 border-signal-500/30' : 'bg-canvas border-line'}` : ''} ${config.color}`}>
       <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
       <span>{status}</span>
     </span>

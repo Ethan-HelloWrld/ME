@@ -1,3 +1,4 @@
+import type { NavSection } from '../types/logistics';
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
@@ -16,6 +17,7 @@ import { CustomerNotificationDraft, ProblemIncident } from '../types/logistics';
 import { UrgencyLabel } from './StatusIndicator';
 
 interface ProblemsIncidentsViewProps {
+  onNavigate: (section: NavSection) => void;
   problems: ProblemIncident[];
   onTriggerScenario: (type: 'breakdown' | 'traffic') => void;
   onRunScheduleCheck?: () => void;
@@ -29,6 +31,7 @@ interface ProblemsIncidentsViewProps {
 }
 
 export function ProblemsIncidentsView({
+  onNavigate,
   problems,
   onTriggerScenario,
   onRunScheduleCheck,
@@ -70,17 +73,17 @@ export function ProblemsIncidentsView({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+            <h1 className="text-2xl font-bold text-ink-900 tracking-tight">
               Problems & Incidents
             </h1>
             {openCount > 0 && (
-              <span className="px-2 py-0.5 text-xs font-mono font-semibold bg-red-100 text-red-800 rounded-md">
+              <span className="badge-danger">
                 {openCount} Open
               </span>
             )}
           </div>
           <p className="text-sm text-slate-500 mt-0.5">
-            Schedule risks are auto-detected from route travel + buffer estimates. Inspect proposed recovery plans, revised ETAs, and customer drafts before approving.
+            Review delivery risks, compare recovery plans, and approve the next action for affected parcels.
           </p>
         </div>
 
@@ -92,7 +95,7 @@ export function ProblemsIncidentsView({
                 onRunScheduleCheck();
                 setDecisionNotice('Evaluated all active routes against travel + buffer estimates.');
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-800 bg-white border border-line rounded-lg hover:bg-canvas transition-colors whitespace-nowrap"
             >
               <Clock className="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />
               <span>Run Schedule Check</span>
@@ -117,6 +120,11 @@ export function ProblemsIncidentsView({
         </div>
       </div>
 
+      <section aria-label="Incident summary" className="card p-4 flex flex-wrap items-center justify-between gap-3">
+        <div><h2 className="text-sm font-semibold text-ink-900">{openCount} open {openCount === 1 ? 'problem' : 'problems'}</h2><p className="text-xs text-ink-700 mt-1">{openCount ? 'Open a problem, review the revised route and customer messages, then approve or reject the proposal.' : 'No proposals need a decision. Return to the fleet to monitor deliveries.'}</p></div>
+        <button type="button" onClick={() => onNavigate('routes')} className="btn-secondary btn-sm">Back to Fleet & Routes</button>
+      </section>
+
       {/* Confirmation Banner for Manual Test Trigger */}
       {pendingSimType && (
         <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -133,7 +141,7 @@ export function ProblemsIncidentsView({
             <button
               type="button"
               onClick={() => setPendingSimType(null)}
-              className="px-3 py-1.5 text-xs text-slate-700 bg-white border border-slate-200 rounded-md"
+              className="px-3 py-1.5 text-xs text-ink-700 bg-white border border-line rounded-md"
             >
               Cancel
             </button>
@@ -153,7 +161,7 @@ export function ProblemsIncidentsView({
       )}
 
       {awaitingDemoConfirmation && (
-        <div className="bg-slate-900 text-white rounded-xl px-5 py-3.5 flex items-center gap-3 text-xs">
+        <div className="bg-ink-900 text-white rounded-xl px-5 py-3.5 flex items-center gap-3 text-xs">
           <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
           <span>
             <strong>Demo Walkthrough Paused for Manager Confirmation:</strong> Review the AI suggested response below and click <strong>Approve & Dispatch Proposal</strong> (or <strong>Reject Proposal</strong>) to proceed to final verification.
@@ -169,9 +177,9 @@ export function ProblemsIncidentsView({
       )}
 
       {problems.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-xl p-10 text-center max-w-xl mx-auto">
+        <div className="bg-white border border-line rounded-xl p-10 text-center max-w-xl mx-auto">
           <ShieldAlert className="w-8 h-8 text-slate-400 mx-auto" aria-hidden="true" />
-          <h2 className="text-base font-semibold text-slate-900 mt-3">
+          <h2 className="text-base font-semibold text-ink-900 mt-3">
             No problems logged
           </h2>
           <p className="text-xs text-slate-500 mt-1">
@@ -189,7 +197,7 @@ export function ProblemsIncidentsView({
               <article
                 key={problem.id}
                 className={`bg-white rounded-xl border transition-colors ${
-                  isOpen ? 'border-amber-300' : 'border-slate-200'
+                  isOpen ? 'border-amber-300' : 'border-line'
                 }`}
               >
                 {/* Clickable Summary Header */}
@@ -197,17 +205,17 @@ export function ProblemsIncidentsView({
                   type="button"
                   onClick={() => setExpandedId(isExpanded ? null : problem.id)}
                   aria-expanded={isExpanded}
-                  className="w-full text-left p-5 flex flex-wrap items-center justify-between gap-4 hover:bg-slate-50/70 rounded-xl transition-colors"
+                  className="w-full text-left p-5 flex flex-wrap items-center justify-between gap-4 hover:bg-canvas/70 rounded-xl transition-colors"
                 >
                   <div className="space-y-1 min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span
-                        className={`px-2 py-0.5 rounded-md font-semibold ${
+                        className={`badge ${
                           problem.status === 'Open'
-                            ? 'bg-red-100 text-red-800'
+                            ? 'bg-red-50 text-red-700'
                             : problem.status === 'Approved'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-slate-100 text-slate-700'
+                              ? 'bg-emerald-50 text-emerald-800'
+                              : 'bg-slate-100 text-ink-700'
                         }`}
                       >
                         {problem.status}
@@ -223,10 +231,10 @@ export function ProblemsIncidentsView({
                         {problem.rankedParcels.length} shipment(s) affected (+{problem.delayMinutes} min)
                       </span>
                     </div>
-                    <h2 className="text-base font-bold text-slate-900">
+                    <h2 className="text-base font-bold text-ink-900">
                       {problem.title}
                     </h2>
-                    <p className="text-xs text-slate-600 truncate">
+                    <p className="text-xs text-slate-600 line-clamp-2">
                       <strong>AI Suggestion:</strong> {problem.aiSuggestedSummary}
                     </p>
                   </div>
@@ -249,8 +257,8 @@ export function ProblemsIncidentsView({
                       aria-label="AI Suggested Response"
                       className={`rounded-xl p-4 border space-y-3 ${
                         isOpen
-                          ? 'bg-slate-900 text-white border-slate-900'
-                          : 'bg-slate-50 text-slate-900 border-slate-200'
+                          ? 'bg-ink-900 text-white border-slate-900'
+                          : 'bg-canvas text-ink-900 border-line'
                       }`}
                     >
                       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -317,7 +325,7 @@ export function ProblemsIncidentsView({
                             className={`p-2.5 rounded-lg text-xs border ${
                               isOpen
                                 ? 'bg-slate-800/80 border-slate-700 text-slate-200'
-                                : 'bg-white border-slate-200 text-slate-700'
+                                : 'bg-white border-line text-ink-700'
                             }`}
                           >
                             <div className="font-semibold flex items-center justify-between gap-1">
@@ -338,22 +346,22 @@ export function ProblemsIncidentsView({
                     </section>
 
                     {/* 2. Incident Reason & Context */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs bg-slate-50 border border-slate-200 rounded-lg p-3.5">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs bg-canvas border border-line rounded-lg p-3.5">
                       <div>
                         <span className="text-slate-400 block">Incident Reason</span>
-                        <span className="font-medium text-slate-900 mt-0.5 block">
+                        <span className="font-medium text-ink-900 mt-0.5 block">
                           {problem.reason}
                         </span>
                       </div>
                       <div>
                         <span className="text-slate-400 block">Affected Courier & Delay</span>
-                        <span className="font-medium text-slate-900 mt-0.5 block">
+                        <span className="font-medium text-ink-900 mt-0.5 block">
                           {problem.affectedCourierName} (+{problem.delayMinutes} min)
                         </span>
                       </div>
                       <div>
                         <span className="text-slate-400 block">Reported By & Relief Match</span>
-                        <span className="font-medium text-slate-900 mt-0.5 inline-flex items-center gap-1">
+                        <span className="font-medium text-ink-900 mt-0.5 inline-flex items-center gap-1">
                           <Truck className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
                           {problem.reportedBy} → {problem.reliefCourierName}
                         </span>
@@ -361,14 +369,14 @@ export function ProblemsIncidentsView({
                     </div>
 
                     {/* 3. Affected Shipments & Revised ETAs */}
-                    <div className="border border-slate-200 rounded-lg overflow-hidden">
-                      <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-900">
+                    <div className="border border-line rounded-lg overflow-hidden">
+                      <div className="px-4 py-2.5 bg-canvas border-b border-line text-xs font-semibold text-ink-900">
                         Affected Shipments & Proposed Revised ETAs
                       </div>
                       <div className="overflow-x-auto">
                         <table className="w-full text-left border-collapse text-xs">
                           <thead>
-                            <tr className="border-b border-slate-200 text-[11px] text-slate-500 bg-white">
+                            <tr className="border-b border-line text-[11px] text-slate-500 bg-white">
                               <th className="py-2 px-3">Rank</th>
                               <th className="py-2 px-3">Shipment</th>
                               <th className="py-2 px-3">Urgency</th>
@@ -380,13 +388,13 @@ export function ProblemsIncidentsView({
                           </thead>
                           <tbody className="divide-y divide-slate-100">
                             {problem.rankedParcels.map((rp, idx) => (
-                              <tr key={rp.shipmentId} className="hover:bg-slate-50">
+                              <tr key={rp.shipmentId} className="hover:bg-canvas">
                                 <td className="py-2.5 px-3 font-mono font-bold">#{idx + 1}</td>
                                 <td className="py-2.5 px-3">
                                   <button
                                     type="button"
                                     onClick={() => onSelectShipment(rp.shipmentId)}
-                                    className="font-mono font-semibold text-slate-900 underline decoration-slate-300"
+                                    className="font-mono font-semibold text-ink-900 underline decoration-slate-300"
                                   >
                                     {rp.trackingNumber}
                                   </button>
@@ -407,7 +415,7 @@ export function ProblemsIncidentsView({
                                   {rp.proposedEtaWithRelief}
                                 </td>
                                 <td className="py-2.5 px-3">
-                                  <div className="font-medium text-slate-900">
+                                  <div className="font-medium text-ink-900">
                                     {rp.recommendedAction}
                                   </div>
                                   <div className="text-[11px] text-slate-500">
@@ -423,7 +431,7 @@ export function ProblemsIncidentsView({
 
                     {/* 4. Draft Customer Notifications (Editable while Open) */}
                     <div className="space-y-2.5">
-                      <h3 className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
+                      <h3 className="text-xs font-semibold text-ink-900 flex items-center gap-1.5">
                         <MessageSquare className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
                         <span>
                           Customer Notification Drafts ({isOpen ? 'Simulated · Editable before approval' : 'Simulated Log'})
@@ -433,10 +441,10 @@ export function ProblemsIncidentsView({
                         {notifications.map((notif) => (
                           <div
                             key={notif.id}
-                            className="p-3 rounded-lg border border-slate-200 bg-slate-50 space-y-1.5"
+                            className="p-3 rounded-lg border border-line bg-canvas space-y-1.5"
                           >
                             <div className="flex justify-between text-[11px]">
-                              <span className="font-semibold text-slate-900">
+                              <span className="font-semibold text-ink-900">
                                 {notif.recipientName}
                               </span>
                               <span className="font-mono text-slate-500">
@@ -451,10 +459,10 @@ export function ProblemsIncidentsView({
                                   updateNotificationText(problem, notif.id, e.target.value)
                                 }
                                 aria-label={`Customer notification draft for ${notif.recipientName}`}
-                                className="w-full p-2 text-xs bg-white border border-slate-200 rounded-md focus:outline-2 focus:outline-slate-900"
+                                className="w-full p-2 text-xs bg-white border border-line rounded-md focus:outline-2 focus:outline-slate-900"
                               />
                             ) : (
-                              <p className="text-xs text-slate-700 leading-relaxed">
+                              <p className="text-xs text-ink-700 leading-relaxed">
                                 {notif.message}
                               </p>
                             )}

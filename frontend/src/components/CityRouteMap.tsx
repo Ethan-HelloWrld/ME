@@ -58,15 +58,15 @@ export function CityRouteMap({
   return (
     <section
       aria-label="Sunport Metro Planned Route & Dispatch Map"
-      className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col gap-4"
+      className="card p-5 flex flex-col gap-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-ink-900">
               Sunport Metro Route & Branch Map
             </h2>
-            <span className="px-2 py-0.5 text-[11px] font-mono bg-slate-100 text-slate-700 rounded-md border border-slate-200">
+            <span className="px-2 py-0.5 text-[11px] font-mono bg-slate-100 text-ink-700 rounded-md border border-line">
               {mapConfig.modeLabel}
             </span>
           </div>
@@ -76,22 +76,21 @@ export function CityRouteMap({
         </div>
 
         <div
-          role="tablist"
+          role="group"
           aria-label="Filter map by route"
           className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg"
         >
           <button
             type="button"
-            role="tab"
-            aria-selected={selectedRouteId === 'all'}
+            aria-pressed={selectedRouteId === 'all'}
             onClick={() => {
               setSelectedRouteId('all');
               setFocusedStop(null);
             }}
-            className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+            className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal-500 ${
               selectedRouteId === 'all'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-ink-900 shadow-xs'
+                : 'text-slate-600 hover:text-ink-900'
             }`}
           >
             All Routes
@@ -102,16 +101,15 @@ export function CityRouteMap({
               <button
                 key={route.id}
                 type="button"
-                role="tab"
-                aria-selected={selectedRouteId === route.id}
+                    aria-pressed={selectedRouteId === route.id}
                 onClick={() => {
                   setSelectedRouteId(route.id);
                   setFocusedStop(null);
                 }}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal-500 ${
                   selectedRouteId === route.id
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-ink-900 shadow-xs'
+                    : 'text-slate-600 hover:text-ink-900'
                 }`}
               >
                 {courier ? courier.name.split(' ')[0] : route.name}
@@ -122,7 +120,7 @@ export function CityRouteMap({
       </div>
 
       {/* Vector City Map Canvas */}
-      <div className="relative w-full aspect-[16/9] min-h-[300px] bg-slate-50 border border-slate-200 rounded-lg overflow-hidden">
+      <div className="relative w-full aspect-[16/9] min-h-[300px] bg-canvas border border-line rounded-lg overflow-hidden">
         <svg
           viewBox="0 0 100 100"
           preserveAspectRatio="xMidYMid slice"
@@ -339,10 +337,12 @@ export function CityRouteMap({
           })}
         </svg>
 
+      </div>
+
         {/* Legend Strip */}
-        <div className="absolute bottom-2.5 left-2.5 bg-white/95 backdrop-blur-xs border border-slate-200 rounded-md px-2.5 py-1.5 flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
+        <div aria-label="Map symbol legend" className="bg-canvas border border-line rounded-lg p-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-ink-700">
           <span className="inline-flex items-center gap-1 font-medium text-slate-800">
-            <Building2 className="w-3 h-3 text-slate-900" aria-hidden="true" />
+            <Building2 className="w-3 h-3 text-ink-900" aria-hidden="true" />
             Branch ({branches.length})
           </span>
           <span className="inline-flex items-center gap-1">
@@ -351,17 +351,24 @@ export function CityRouteMap({
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="w-2.5 h-2.5 rounded-full bg-amber-600 inline-block" aria-hidden="true" />
-            Next stop
+            In progress
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="w-2.5 h-2.5 rounded-full bg-red-600 inline-block" aria-hidden="true" />
             At risk / Delayed
           </span>
           <span className="inline-flex items-center gap-1">
-            <Navigation className="w-3 h-3 text-slate-700" aria-hidden="true" />
+            <Navigation className="w-3 h-3 text-ink-700" aria-hidden="true" />
             Est. courier point
           </span>
         </div>
+
+      <div aria-label="Route line legend" className="flex flex-wrap gap-x-4 gap-y-2 text-[11px] text-ink-700">
+        {visibleRoutes.map((route) => {
+          const delayed = couriers.find((c) => c.id === route.courierId)?.status === 'Delayed';
+          return <span key={route.id} className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="inline-block w-5 border-t-2" style={{ borderColor: delayed ? '#dc2626' : ROUTE_COLORS[route.id] || '#0f172a', borderStyle: delayed || route.id === 'r-3' ? 'dashed' : 'solid' }} />{route.name}{delayed ? ' (delayed)' : ''}</span>;
+        })}
+        <p className="w-full text-slate-500">Numbered circles show the delivery sequence. Pending stops use their route color; courier points are estimated.</p>
       </div>
 
       {/* Selected Stop Inspector or Courier Summary Strip */}
@@ -370,7 +377,7 @@ export function CityRouteMap({
           <div className="flex items-start gap-2.5">
             <MapPin className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" aria-hidden="true" />
             <div>
-              <div className="font-semibold text-slate-900">
+              <div className="font-semibold text-ink-900">
                 Stop #{focusedStop.stop.sequence} · {focusedStop.stop.address} ({focusedStop.stop.district})
               </div>
               <div className="text-slate-500 mt-0.5 flex flex-wrap items-center gap-2">
@@ -393,7 +400,7 @@ export function CityRouteMap({
                         key={id}
                         type="button"
                         onClick={() => onSelectShipment?.(id)}
-                        className="font-mono text-xs text-slate-900 underline decoration-slate-300 hover:decoration-slate-900 focus-visible:outline-2 focus-visible:outline-slate-900 rounded-xs"
+                        className="font-mono text-xs text-ink-900 underline decoration-slate-300 hover:decoration-slate-900 focus-visible:outline-2 focus-visible:outline-signal-500 rounded-xs"
                       >
                         {id} {ship ? `(${ship.recipientName})` : ''}
                       </button>
@@ -407,7 +414,7 @@ export function CityRouteMap({
           <button
             type="button"
             onClick={() => setFocusedStop(null)}
-            className="text-xs font-medium text-slate-600 hover:text-slate-900 whitespace-nowrap"
+            className="text-xs font-medium text-slate-600 hover:text-ink-900 whitespace-nowrap"
           >
             Clear selection
           </button>
@@ -424,14 +431,14 @@ export function CityRouteMap({
                 onClick={() => {
                   setSelectedRouteId(courier.routeId);
                 }}
-                className={`text-left p-2.5 rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-slate-900 ${
+                className={`text-left p-2.5 rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-signal-500 ${
                   selectedRouteId === courier.routeId
-                    ? 'border-slate-900 bg-slate-50'
-                    : 'border-slate-200 hover:border-slate-300 bg-white'
+                    ? 'border-slate-900 bg-canvas'
+                    : 'border-line hover:border-slate-300 bg-white'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-900 truncate">
+                  <span className="text-xs font-semibold text-ink-900 truncate">
                     {courier.name}
                   </span>
                   <Truck className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
@@ -453,7 +460,7 @@ export function CityRouteMap({
           <button
             type="button"
             onClick={onNavigateRoutes}
-            className="text-xs font-medium text-slate-700 hover:text-slate-900 underline underline-offset-4"
+            className="text-xs font-medium text-ink-700 hover:text-ink-900 underline underline-offset-4"
           >
             Open Routes & Dispatch Planner
           </button>
@@ -481,7 +488,7 @@ export function DestinationPickerMap({
   const mapCfg = getMapConfigStatus();
 
   return (
-    <div className="border border-slate-200 rounded-lg p-3 bg-slate-50 space-y-2">
+    <div className="border border-line rounded-lg p-3 bg-canvas space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <span className="font-semibold text-slate-800">
           Interactive Location Picker ({mapCfg.modeLabel})
@@ -491,7 +498,7 @@ export function DestinationPickerMap({
         </span>
       </div>
 
-      <div className="relative w-full h-40 bg-white border border-slate-200 rounded-md overflow-hidden">
+      <div className="relative w-full h-40 bg-white border border-line rounded-md overflow-hidden">
         <svg
           viewBox="0 0 100 100"
           preserveAspectRatio="xMidYMid slice"
@@ -588,7 +595,7 @@ export function DestinationPickerMap({
               key={d.id}
               type="button"
               onClick={() => onPickCoords({ x: d.x, y: d.y }, `${120 + d.x} ${d.name} Way`)}
-              className="px-2 py-0.5 bg-white border border-slate-200 rounded-sm hover:bg-slate-100 text-slate-700"
+              className="px-2 py-0.5 bg-white border border-line rounded-sm hover:bg-slate-100 text-ink-700"
             >
               {d.name}
             </button>
