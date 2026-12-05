@@ -1,10 +1,10 @@
-package com.deego.user_service;
+package com.deego.tracking;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest
-class UserServiceApplicationTests {
+class TrackingServiceApplicationTests {
 
 	@Test
 	void contextLoads() {

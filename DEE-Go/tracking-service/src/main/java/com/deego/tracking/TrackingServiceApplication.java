@@ -1,4 +1,4 @@
-package com.deego.tracking_service;
+package com.deego.tracking;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;

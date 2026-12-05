@@ -16,6 +16,35 @@ Related docs:
 
 ## Changelog
 
+### 2026-12-05 14:40 (UTC+8) — Stack aligned on Spring Boot 3.2 so Nacos can work
+
+**Status:** All 11 services moved from Boot 4.2 to a matching Spring Cloud Alibaba stack. Needs a build + run check on the Mac.
+
+**Versions (pinned once in `DEE-Go/pom.xml`)**
+
+| | Version |
+|---|---|
+| Spring Boot | 3.2.12 |
+| Spring Cloud | 2023.0.3 |
+| Spring Cloud Alibaba | 2023.0.1.2 (Nacos client 2.3.x) |
+| MyBatis-Plus | 3.5.9 (`mybatis-plus-spring-boot3-starter`) |
+| jjwt | 0.12.6 |
+
+**Changed**
+
+- `DEE-Go/pom.xml` is now a real parent (`<packaging>pom</packaging>`, `<modules>`, shared `<dependencyManagement>`). Service POMs inherit from it and list dependencies without versions.
+- Gateway: removed OAuth2 *Authorization Server* + WebMVC gateway; now reactive `spring-cloud-starter-gateway` + Nacos + LoadBalancer (+ jjwt for JWT checks later).
+- Every business service: web, actuator, validation, Nacos discovery, LoadBalancer, OpenFeign, MySQL, Flyway, MyBatis-Plus. `fleet-service` also Redis.
+- Fixed every `application.properties` (YAML had been pasted into them). Added env-var overrides (`PORT`, `DB_URL`, `DB_USER`, `DB_PASSWORD`, `NACOS_ADDR`, `NACOS_ENABLED`, `JWT_SECRET`) for hosting later, and `spring.flyway.baseline-on-migrate=true`.
+- Gateway: new `/api/auth/**` → user-service route; CORS for `localhost` and `*.vercel.app`; `nonacos` profile (`application-nonacos.yml`) that routes to fixed URLs when Nacos isn't running.
+- Packages for Person A services: `com.deego.shipment`, `com.deego.tracking`, `com.deego.notification`, `com.deego.gateway` (Person B services left as-is).
+- `user-service`: removed the hand-built `SqlSessionFactory` (only needed on Boot 4); MyBatis-Plus autoconfigures again.
+
+**Notes**
+
+- `DEE-Go/src` (the original Initializr app) is no longer built, since the parent is `pom` packaging. Safe to delete later.
+- Build without tests for now: `./mvnw -DskipTests package` (the `contextLoads` tests need MySQL + Nacos running).
+
 ### 2026-12-03 19:57 (UTC+8) — `user-service` auth works end-to-end
 
 **Status:** Phase 1 (identity) is working on a local Homebrew MySQL.
@@ -133,7 +162,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-1. Harden `user-service` Flyway for Boot 4 (`spring-boot-starter-flyway`, baseline if needed) so empty DBs self-migrate  
+1. Build + run user-service on the new stack; start Nacos (or use `NACOS_ENABLED=false`)  
 2. Start **`shipment-service`**: create shipment, tracking number, get-by-tracking  
 3. Later: align Spring Boot / Cloud / Alibaba versions **or** keep Boot 4 and add Nacos when a matching BOM exists  
 4. Gateway JWT validation + routes once more than one service is live  

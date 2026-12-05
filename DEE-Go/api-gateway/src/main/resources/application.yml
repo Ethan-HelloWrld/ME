@@ -1,5 +1,11 @@
+# DEE-Go API Gateway — the ONLY address frontends and partners call.
+#
+# How a request flows:
+#   browser -> http://localhost:8080/api/shipments/SD-1  (matches Path=/api/shipments/**)
+#   StripPrefix=1 removes the first path part (/api)      -> /shipments/SD-1
+#   uri lb://shipment-service = ask Nacos where "shipment-service" runs, then forward there
 server:
-  port: 8080
+  port: ${PORT:8080}
 
 spring:
   application:
@@ -7,14 +13,30 @@ spring:
   cloud:
     nacos:
       discovery:
-        server-addr: 127.0.0.1:8848
-        username: nacos
-        password: nacos
+        enabled: ${NACOS_ENABLED:true}
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
     gateway:
-      discovery:
-        locator:
-          enabled: false
+      # Browser apps on another origin (Vite dev server, Vercel) need CORS to call us.
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns:
+              - "http://localhost:*"
+              - "http://127.0.0.1:*"
+              - "https://*.vercel.app"
+            allowedMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+            allowedHeaders: ["*"]
+            allowCredentials: true
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_UNIQUE
       routes:
+        # /api/auth/register -> user-service /auth/register
+        - id: auth
+          uri: lb://user-service
+          predicates:
+            - Path=/api/auth/**
+          filters:
+            - StripPrefix=1
         - id: user-service
           uri: lb://user-service
           predicates:
@@ -75,3 +97,9 @@ spring:
             - Path=/api/simulation/**
           filters:
             - StripPrefix=1
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway

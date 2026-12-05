@@ -1,10 +1,10 @@
-package com.deego.api_gateway;
+package com.deego.notification;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest
-class ApiGatewayApplicationTests {
+class NotificationServiceApplicationTests {
 
 	@Test
 	void contextLoads() {
