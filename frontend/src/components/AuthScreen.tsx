@@ -7,7 +7,14 @@ import {
   Truck,
   UserPlus,
 } from 'lucide-react';
+import { USE_MOCK_API } from '../config/env';
 import { DEMO_ACCOUNTS } from '../data/seedData';
+import { AuthApiError, authApi } from '../services/authApi';
+import {
+  AuthResponse,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+} from '../types/auth';
 import { DemoAccount, UserRole } from '../types/logistics';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -21,6 +28,11 @@ interface AuthScreenProps {
     organization: string,
     role: 'manager' | 'courier'
   ) => void;
+  /** Called after a successful real user-service login/register (mock mode off). */
+  onBackendAuthenticated?: (
+    response: AuthResponse,
+    hints: { fullName?: string; organization?: string }
+  ) => string | null;
 }
 
 export function AuthScreen({
@@ -28,20 +40,49 @@ export function AuthScreen({
   onSelectAccount,
   onEnterReceiverTracking,
   onSignUpAccount,
+  onBackendAuthenticated,
 }: AuthScreenProps) {
-  const [authTab, setAuthTab] = useState<'quick' | 'login' | 'signup'>('quick');
-  const [loginEmail, setLoginEmail] = useState('ops@saharadeliveries.demo');
-  const [loginPassword, setLoginPassword] = useState('demo1234');
+  const mock = USE_MOCK_API;
+  const [authTab, setAuthTab] = useState<'quick' | 'login' | 'signup'>(
+    mock ? 'quick' : 'login'
+  );
+  const [loginEmail, setLoginEmail] = useState(mock ? 'ops@saharadeliveries.demo' : '');
+  const [loginPassword, setLoginPassword] = useState(mock ? 'demo1234' : '');
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const [signUpName, setSignUpName] = useState('');
   const [signUpEmail, setSignUpEmail] = useState('');
+  const [signUpPassword, setSignUpPassword] = useState('');
   const [signUpOrg, setSignUpOrg] = useState('Sahara Deliveries');
   const [signUpRole, setSignUpRole] = useState<'manager' | 'courier'>('manager');
   const [signUpError, setSignUpError] = useState<string | null>(null);
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const errorText = (err: unknown) =>
+    err instanceof AuthApiError
+      ? err.message
+      : 'Something went wrong. Please try again.';
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
+    if (!mock) {
+      setLoginError(null);
+      setSubmitting(true);
+      try {
+        const res = await authApi.login({
+          email: loginEmail.trim(),
+          password: loginPassword,
+        });
+        const rejected = onBackendAuthenticated?.(res, {});
+        if (rejected) setLoginError(rejected);
+      } catch (err) {
+        setLoginError(errorText(err));
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
     const match = demoAccounts.find(
       (a) => a.email.toLowerCase() === loginEmail.trim().toLowerCase()
     );
@@ -55,10 +96,43 @@ export function AuthScreen({
     onSelectAccount(match);
   };
 
-  const handleSignUpSubmit = (e: React.FormEvent) => {
+  const handleSignUpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!signUpName.trim() || !signUpEmail.trim() || !signUpOrg.trim()) {
       setSignUpError('Please complete name, email, and business/team name.');
+      return;
+    }
+    if (!mock) {
+      if (
+        signUpPassword.length < PASSWORD_MIN_LENGTH ||
+        signUpPassword.length > PASSWORD_MAX_LENGTH
+      ) {
+        setSignUpError(
+          `Password must be ${PASSWORD_MIN_LENGTH}–${PASSWORD_MAX_LENGTH} characters.`
+        );
+        return;
+      }
+      setSignUpError(null);
+      setSubmitting(true);
+      try {
+        const res = await authApi.register({
+          email: signUpEmail.trim(),
+          password: signUpPassword,
+          fullName: signUpName.trim(),
+          role: signUpRole === 'manager' ? 'MANAGER' : 'COURIER',
+          organizationName: signUpOrg.trim(),
+        });
+        const rejected = onBackendAuthenticated?.(res, {
+          fullName: signUpName.trim(),
+          organization: signUpOrg.trim(),
+        });
+        if (rejected) setSignUpError(rejected);
+      } catch (err) {
+        setSignUpError(errorText(err));
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
     setSignUpError(null);
@@ -135,9 +209,15 @@ export function AuthScreen({
             </ul>
           </div>
 
-          <div className="text-xs text-slate-600 bg-amber-50 border border-amber-200 rounded-lg p-3">
-            <strong>Demo Notice:</strong> Login and sign-up below simulate role switching locally in browser storage. No real authentication, email sending, live GPS, or external notification dispatch is active.
-          </div>
+          {mock ? (
+            <div className="text-xs text-slate-600 bg-amber-50 border border-amber-200 rounded-lg p-3">
+              <strong>Demo Notice:</strong> Login and sign-up below simulate role switching locally in browser storage. No real authentication, email sending, live GPS, or external notification dispatch is active.
+            </div>
+          ) : (
+            <div className="text-xs text-slate-600 bg-emerald-50 border border-emerald-200 rounded-lg p-3">
+              <strong>Live sign-in:</strong> Accounts are verified by the DEE-Go user service. Operations data in the workspace is still sample data for now.
+            </div>
+          )}
         </section>
 
         {/* Right: Auth Card */}
@@ -145,21 +225,23 @@ export function AuthScreen({
           <div
             role="tablist"
             aria-label="Authentication options"
-            className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg"
+            className={`grid ${mock ? 'grid-cols-3' : 'grid-cols-2'} gap-1 p-1 bg-slate-100 rounded-lg`}
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={authTab === 'quick'}
-              onClick={() => setAuthTab('quick')}
-              className={`py-2 text-xs font-semibold rounded-md transition-colors ${
-                authTab === 'quick'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Demo Role Switcher
-            </button>
+            {mock && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={authTab === 'quick'}
+                onClick={() => setAuthTab('quick')}
+                className={`py-2 text-xs font-semibold rounded-md transition-colors ${
+                  authTab === 'quick'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Demo Role Switcher
+              </button>
+            )}
             <button
               type="button"
               role="tab"
@@ -171,7 +253,7 @@ export function AuthScreen({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Demo Log In
+              {mock ? 'Demo Log In' : 'Log In'}
             </button>
             <button
               type="button"
@@ -184,11 +266,11 @@ export function AuthScreen({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Demo Sign Up
+              {mock ? 'Demo Sign Up' : 'Sign Up'}
             </button>
           </div>
 
-          {authTab === 'quick' && (
+          {mock && authTab === 'quick' && (
             <div className="space-y-4">
               <div className="space-y-2.5">
                 {demoAccounts.map((acc) => {
@@ -249,34 +331,39 @@ export function AuthScreen({
           {authTab === 'login' && (
             <form onSubmit={handleLoginSubmit} className="space-y-4">
               {loginError && (
-                <div className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg p-3">
+                <div role="alert" className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg p-3">
                   {loginError}
                 </div>
               )}
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Demo Account Email
+                  {mock ? 'Demo Account Email' : 'Email'}
                 </label>
                 <input
                   type="email"
                   required
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
+                  disabled={submitting}
+                  autoComplete="email"
                   className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Demo Passphrase (Simulated)
+                  {mock ? 'Demo Passphrase (Simulated)' : 'Password'}
                 </label>
                 <input
                   type="password"
                   required
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
+                  disabled={submitting}
+                  autoComplete={mock ? 'off' : 'current-password'}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
                 />
               </div>
+              {mock && (
               <div className="flex flex-wrap gap-1.5 text-[11px]">
                 <span className="text-slate-500 py-1">Fill sample email:</span>
                 {DEMO_ACCOUNTS.slice(0, 4).map((acc) => (
@@ -290,11 +377,18 @@ export function AuthScreen({
                   </button>
                 ))}
               </div>
+              )}
               <button
                 type="submit"
-                className="w-full py-2.5 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800"
+                disabled={submitting}
+                aria-busy={submitting}
+                className="w-full py-2.5 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                Sign In to Demo Account
+                {submitting
+                  ? 'Signing in…'
+                  : mock
+                    ? 'Sign In to Demo Account'
+                    : 'Sign In'}
               </button>
             </form>
           )}
@@ -302,7 +396,7 @@ export function AuthScreen({
           {authTab === 'signup' && (
             <form onSubmit={handleSignUpSubmit} className="space-y-4">
               {signUpError && (
-                <div className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg p-3">
+                <div role="alert" className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg p-3">
                   {signUpError}
                 </div>
               )}
@@ -316,6 +410,7 @@ export function AuthScreen({
                     required
                     value={signUpName}
                     onChange={(e) => setSignUpName(e.target.value)}
+                    disabled={submitting}
                     placeholder="e.g. Jordan Lee"
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
                   />
@@ -326,6 +421,7 @@ export function AuthScreen({
                   </label>
                   <select
                     value={signUpRole}
+                    disabled={submitting}
                     onChange={(e) =>
                       setSignUpRole(e.target.value as 'manager' | 'courier')
                     }
@@ -345,6 +441,7 @@ export function AuthScreen({
                   required
                   value={signUpOrg}
                   onChange={(e) => setSignUpOrg(e.target.value)}
+                  disabled={submitting}
                   placeholder="e.g. Sahara Deliveries"
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
                 />
@@ -358,16 +455,44 @@ export function AuthScreen({
                   required
                   value={signUpEmail}
                   onChange={(e) => setSignUpEmail(e.target.value)}
+                  disabled={submitting}
+                  autoComplete="email"
                   placeholder="jordan@saharadeliveries.demo"
                   className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
                 />
               </div>
+              {!mock && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Password ({PASSWORD_MIN_LENGTH}–{PASSWORD_MAX_LENGTH} characters)
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={PASSWORD_MIN_LENGTH}
+                    maxLength={PASSWORD_MAX_LENGTH}
+                    value={signUpPassword}
+                    onChange={(e) => setSignUpPassword(e.target.value)}
+                    disabled={submitting}
+                    autoComplete="new-password"
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-2 focus:outline-slate-900"
+                  />
+                </div>
+              )}
               <button
                 type="submit"
-                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800"
+                disabled={submitting}
+                aria-busy={submitting}
+                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Create Demo Account & Enter Workspace</span>
+                <span>
+                  {submitting
+                    ? 'Creating account…'
+                    : mock
+                      ? 'Create Demo Account & Enter Workspace'
+                      : 'Create Account & Enter Workspace'}
+                </span>
               </button>
             </form>
           )}

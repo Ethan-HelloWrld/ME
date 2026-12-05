@@ -28,6 +28,7 @@ import { ShipmentsView } from './components/ShipmentsView';
 import { GuideSpotlightBanner, TopBarAssistant } from './components/TopBarAssistant';
 import { WarehouseView } from './components/WarehouseView';
 import { createSampleProofPhotoSvg, DEMO_ACCOUNTS } from './data/seedData';
+import type { AuthResponse, AuthSession } from './types/auth';
 import { evaluateScheduleRisks, logisticsApi } from './services/logisticsApi';
 import {
   CreateShipmentInput,
@@ -75,6 +76,9 @@ export default function App() {
     initialTrack ? 'receiver' : null
   );
   const [activeAccount, setActiveAccount] = useState<DemoAccount | null>(null);
+  // Real backend session (mock mode off). Kept in memory only, like activeAccount:
+  // the project persists no auth data, so a page reload returns to the sign-in screen.
+  const [, setAuthSession] = useState<AuthSession | null>(null);
 
   // Team Member / Operations Manager workspace navigation
   const [activeSection, setActiveSection] = useState<NavSection>('operations');
@@ -330,7 +334,44 @@ export default function App() {
     setActiveSection('operations');
   };
 
+  const handleBackendAuthenticated = (
+    res: AuthResponse,
+    hints: { fullName?: string; organization?: string }
+  ): string | null => {
+    const role = res.role?.toUpperCase();
+    if (role !== 'MANAGER' && role !== 'COURIER') {
+      return 'Customer accounts are not supported in this workspace yet. Sign in with a manager or courier account.';
+    }
+    const uiRole = role === 'MANAGER' ? 'manager' : 'courier';
+    const account: DemoAccount = {
+      id: `user-${res.userId}`,
+      role: uiRole,
+      name: hints.fullName || res.email.split('@')[0],
+      email: res.email,
+      organization:
+        hints.organization ||
+        (res.organizationId != null ? `Organization #${res.organizationId}` : 'DEE-Go'),
+      // Operations data is still sample data, so link to the first sample branch/courier.
+      branchId: uiRole === 'manager' ? state.branches[0]?.id : undefined,
+      courierId: uiRole === 'courier' ? state.couriers[0]?.id : undefined,
+    };
+    setAuthSession({
+      accessToken: res.accessToken,
+      tokenType: res.tokenType,
+      userId: res.userId,
+      email: res.email,
+      role: res.role,
+      organizationId: res.organizationId,
+      plan: res.plan,
+    });
+    setActiveAccount(account);
+    setActiveRole(uiRole);
+    setActiveSection('operations');
+    return null;
+  };
+
   const handleExitToRolePicker = () => {
+    setAuthSession(null);
     setDemoPhase('idle');
     setDemoStep(0);
     setGuideSteps([]);
@@ -355,6 +396,7 @@ export default function App() {
           setActiveRole('receiver');
         }}
         onSignUpAccount={handleSignUpAccount}
+        onBackendAuthenticated={handleBackendAuthenticated}
       />
     );
   }
