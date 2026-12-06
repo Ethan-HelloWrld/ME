@@ -1,6 +1,7 @@
 package com.deego.tracking.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.deego.tracking.client.ShipmentClient;
 import com.deego.tracking.domain.TrackingEvent;
 import com.deego.tracking.dto.RecordEventRequest;
 import com.deego.tracking.dto.TrackingEventResponse;
@@ -8,8 +9,11 @@ import com.deego.tracking.mapper.TrackingEventMapper;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,14 +22,18 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class TrackingService {
 
+    private static final Logger log = LoggerFactory.getLogger(TrackingService.class);
+
     private static final Set<String> TYPES = Set.of(
             "BOOKED", "ARRIVED", "SORTED", "PICKED_UP", "OUT_FOR_DELIVERY",
             "DELIVERED", "FAILED", "DELAYED", "RESCHEDULED");
 
     private final TrackingEventMapper eventMapper;
+    private final ShipmentClient shipmentClient;
 
-    public TrackingService(TrackingEventMapper eventMapper) {
+    public TrackingService(TrackingEventMapper eventMapper, ShipmentClient shipmentClient) {
         this.eventMapper = eventMapper;
+        this.shipmentClient = shipmentClient;
     }
 
     @Transactional
@@ -49,8 +57,34 @@ public class TrackingService {
         event.setCreatedAt(LocalDateTime.now());
 
         eventMapper.insert(event);
-        // Next milestone: Feign → shipment-service to refresh current status
+        syncShipmentStatus(event.getTrackingNo(), type);
         return toResponse(event);
+    }
+
+    private void syncShipmentStatus(String trackingNo, String eventType) {
+        String shipmentStatus = toShipmentStatus(eventType);
+        if (shipmentStatus == null) {
+            return;
+        }
+        try {
+            shipmentClient.updateStatus(trackingNo, Map.of("status", shipmentStatus));
+        } catch (Exception ex) {
+            log.warn("Could not update shipment {} to {}: {}", trackingNo, shipmentStatus, ex.toString());
+        }
+    }
+
+    private String toShipmentStatus(String eventType) {
+        return switch (eventType) {
+            case "BOOKED" -> "CREATED";
+            case "ARRIVED" -> "AT_WAREHOUSE";
+            case "SORTED" -> "SORTED";
+            case "PICKED_UP", "OUT_FOR_DELIVERY" -> "OUT_FOR_DELIVERY";
+            case "DELIVERED" -> "DELIVERED";
+            case "FAILED" -> "FAILED";
+            case "DELAYED" -> "DELAYED";
+            case "RESCHEDULED" -> "RESCHEDULED";
+            default -> null;
+        };
     }
 
     public List<TrackingEventResponse> history(String trackingNo) {
