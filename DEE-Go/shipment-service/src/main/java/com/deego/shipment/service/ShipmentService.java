@@ -76,6 +76,19 @@ public class ShipmentService {
         return "DG" + day + "-" + n;
     }
 
+    @Transactional
+    public ShipmentResponse updateStatus(String trackingNo, String status) {
+        Shipment shipment = shipmentMapper.selectOne(
+                new LambdaQueryWrapper<Shipment>().eq(Shipment::getTrackingNo, trackingNo));
+        if (shipment == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Shipment not found");
+        }
+        shipment.setStatus(status.trim().toUpperCase());
+        shipment.setUpdatedAt(LocalDateTime.now());
+        shipmentMapper.updateById(shipment);
+        return toResponse(shipment);
+    }
+
     private ShipmentResponse toResponse(Shipment s) {
         ShipmentResponse r = new ShipmentResponse();
         r.setId(s.getId());

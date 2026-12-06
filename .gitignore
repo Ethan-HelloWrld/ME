@@ -8,3 +8,4 @@
 
 # Shell scripts (may contain local dev config)
 *.sh
+!run-all.sh

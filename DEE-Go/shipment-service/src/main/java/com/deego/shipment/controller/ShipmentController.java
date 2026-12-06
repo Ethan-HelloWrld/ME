@@ -3,11 +3,13 @@ package com.deego.shipment.controller;
 import com.deego.shipment.dto.CreateShipmentRequest;
 import com.deego.shipment.dto.ShipmentResponse;
 import com.deego.shipment.service.ShipmentService;
+import com.deego.shipment.dto.UpdateStatusRequest;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -34,5 +36,12 @@ public class ShipmentController {
     @GetMapping("/{trackingNo}/label")
     public ShipmentResponse label(@PathVariable String trackingNo) {
         return shipmentService.getLabel(trackingNo);
+    }
+
+    @PatchMapping("/{trackingNo}/status")
+    public ShipmentResponse updateStatus(
+            @PathVariable String trackingNo,
+            @Valid @RequestBody UpdateStatusRequest request) {
+        return shipmentService.updateStatus(trackingNo, request.getStatus());
     }
 }

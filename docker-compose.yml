@@ -1,0 +1,235 @@
+name: deego
+
+x-app: &app
+  build: &app-build
+    context: ./DEE-Go
+    dockerfile: Dockerfile
+  environment: &app-env
+    NACOS_ENABLED: "false"
+    NACOS_ADDR: nacos:8848
+    JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+    JAVA_TOOL_OPTIONS: "-Xmx192m -XX:ActiveProcessorCount=2"
+  depends_on:
+    mysql:
+      condition: service_healthy
+    nacos:
+      condition: service_healthy
+  healthcheck:
+    test:
+      [
+        "CMD-SHELL",
+        "curl -fsS http://localhost:$${PORT}/actuator/health > /dev/null",
+      ]
+    interval: 15s
+    timeout: 5s
+    retries: 20
+    start_period: 60s
+  restart: unless-stopped
+
+x-db-env: &db-env
+  <<: *app-env
+  DB_USER: root
+  DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${MYSQL_PORT:-3307}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'MYSQL_PWD="$${MYSQL_ROOT_PASSWORD}" mysqladmin ping -h 127.0.0.1 -u root --silent',
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+
+  nacos:
+    image: nacos/nacos-server:v2.4.3
+    environment:
+      MODE: standalone
+      NACOS_AUTH_ENABLE: "false"
+      JVM_XMS: 256m
+      JVM_XMX: 768m
+      JVM_XMN: 256m
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://localhost:8848/nacos/v1/console/health/readiness > /dev/null",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  api-gateway:
+    <<: *app
+    build:
+      <<: *app-build
+      args:
+        SERVICE: api-gateway
+    environment:
+      <<: *app-env
+      PORT: 8080
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  user-service:
+    <<: *app
+    build:
+      <<: *app-build
+      args:
+        SERVICE: user-service
+    environment:
+      <<: *db-env
+      PORT: 8081
+      DB_URL: "jdbc:mysql://mysql:3306/user_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+    ports:
+      - "127.0.0.1:8081:8081"
+
+  shipment-service:
+    <<: *app
+    build:
+      <<: *app-build
+      args:
+        SERVICE: shipment-service
+    environment:
+      <<: *db-env
+      PORT: 8082
+      DB_URL: "jdbc:mysql://mysql:3306/shipment_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+    ports:
+      - "127.0.0.1:8082:8082"
+
+  tracking-service:
+    <<: *app
+    build:
+      <<: *app-build
+      args:
+        SERVICE: tracking-service
+    environment:
+      <<: *db-env
+      PORT: 8083
+      DB_URL: "jdbc:mysql://mysql:3306/tracking_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+    ports:
+      - "127.0.0.1:8083:8083"
+
+  warehouse-service:
+    <<: *app
+    build:
+      <<: *app-build
+      args:
+        SERVICE: warehouse-service
+    environment:
+      <<: *db-env
+      PORT: 8084
+      DB_URL: "jdbc:mysql://mysql:3306/warehouse_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+    ports:
+      - "127.0.0.1:8084:8084"
+
+  fleet-service:
+    <<: *app
+    build:
+      <<: *app-build
+      args:
+        SERVICE: fleet-service
+    environment:
+      <<: *db-env
+      PORT: 8085
+      DB_URL: "jdbc:mysql://mysql:3306/fleet_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+      SPRING_DATA_REDIS_HOST: redis
+    depends_on:
+      mysql:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8085:8085"
+
+  routing-service:
+    <<: *app
+    build:
+      <<: *app-build
+      args:
+        SERVICE: routing-service
+    environment:
+      <<: *db-env
+      PORT: 8086
+      DB_URL: "jdbc:mysql://mysql:3306/routing_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+    ports:
+      - "127.0.0.1:8086:8086"
+
+  notification-service:
+    <<: *app
+    build:
+      <<: *app-build
+      args:
+        SERVICE: notification-service
+    environment:
+      <<: *db-env
+      PORT: 8087
+      DB_URL: "jdbc:mysql://mysql:3306/notification_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+    ports:
+      - "127.0.0.1:8087:8087"
+
+  ai-agent-service:
+    <<: *app
+    build:
+      <<: *app-build
+      args:
+        SERVICE: ai-agent-service
+    environment:
+      <<: *db-env
+      PORT: 8088
+      DB_URL: "jdbc:mysql://mysql:3306/ai_agent_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+    ports:
+      - "127.0.0.1:8088:8088"
+
+  analytics-service:
+    <<: *app
+    build:
+      <<: *app-build
+      args:
+        SERVICE: analytics-service
+    environment:
+      <<: *db-env
+      PORT: 8089
+      DB_URL: "jdbc:mysql://mysql:3306/analytics_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+    ports:
+      - "127.0.0.1:8089:8089"
+
+  simulation-service:
+    <<: *app
+    build:
+      <<: *app-build
+      args:
+        SERVICE: simulation-service
+    environment:
+      <<: *db-env
+      PORT: 8090
+      DB_URL: "jdbc:mysql://mysql:3306/simulation_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+    ports:
+      - "127.0.0.1:8090:8090"
+
+volumes:
+  mysql-data:

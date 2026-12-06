@@ -31,6 +31,39 @@ Fill in:
 
 ### 3. Start Services
 
+#### Docker: MySQL and all backend services
+
+With Docker Desktop running and `DB_PASSWORD` and `JWT_SECRET` set in `.env`:
+
+```bash
+./run-all.sh
+```
+
+This builds the eleven backend applications, starts a private Nacos registry,
+Redis, and MySQL, and waits for their health checks. The gateway is at
+`http://localhost:8080`; individual services use ports 8081–8090. The Docker
+MySQL server is available on `127.0.0.1:3307` (set `MYSQL_PORT` in `.env` to
+change that host port). Ports 8080–8090 must be free.
+
+The stack uses `DB_PASSWORD` for its MySQL root account and creates a separate
+database for each service. It overrides `DB_URL`, `DB_USER`, and `NACOS_ADDR`
+for containers; it does not connect to your existing host databases or Nacos.
+MySQL data persists in the Compose `mysql-data` volume. Changing `DB_PASSWORD`
+after the volume is initialized does not change the existing MySQL password;
+update that account separately. Do not remove the volume unless you intend to
+delete the Docker database data.
+
+```bash
+docker compose --env-file .env ps
+docker compose --env-file .env logs -f
+docker compose --env-file .env down
+```
+
+This is a local development configuration, not a production deployment.
+Running the entire stack alongside other containers requires several gigabytes
+of Docker memory; increase Docker Desktop's memory allocation if services fail
+to start or are killed.
+
 #### Option A: Using the run script (easiest)
 ```bash
 ./run-service.sh user-service
