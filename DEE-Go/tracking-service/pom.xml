@@ -43,6 +43,11 @@
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-openfeign</artifactId>
         </dependency>
+        <!-- JDK HttpURLConnection cannot send PATCH. This client can. -->
+        <dependency>
+            <groupId>io.github.openfeign</groupId>
+            <artifactId>feign-hc5</artifactId>
+        </dependency>
 
         <!-- Database: MySQL driver, Flyway migrations, MyBatis-Plus -->
         <dependency>

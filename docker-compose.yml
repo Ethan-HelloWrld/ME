@@ -6,13 +6,20 @@ x-app: &app
     dockerfile: Dockerfile
   environment: &app-env
     NACOS_ENABLED: "false"
+    # Applied to the running image without a rebuild. Stops a Nacos
+    # "Client not connected, current status:STARTING" error from exiting the JVM.
+    SPRING_CLOUD_NACOS_DISCOVERY_FAIL_FAST: "false"
     NACOS_ADDR: nacos:8848
+    # Eleven services at Hikari's default of 10 connections overrun MySQL.
+    SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "3"
+    SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: "1"
     JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
     JAVA_TOOL_OPTIONS: "-Xmx192m -XX:ActiveProcessorCount=2"
+  # Nacos is not required while NACOS_ENABLED is false. Waiting on it
+  # kept these apps from starting, and on a 4GB Docker VM Nacos then
+  # crashed in a loop and the published ports returned empty replies.
   depends_on:
     mysql:
-      condition: service_healthy
-    nacos:
       condition: service_healthy
   healthcheck:
     test:
@@ -52,14 +59,18 @@ services:
       start_period: 30s
     restart: unless-stopped
 
+  # Not started by a normal `docker compose up`. This Docker VM is about 4GB;
+  # Nacos plus every service made its embedded database time out and restart.
+  # Start it on its own when you want discovery: docker compose --profile nacos up -d nacos
   nacos:
+    profiles: ["nacos"]
     image: nacos/nacos-server:v2.4.3
     environment:
       MODE: standalone
       NACOS_AUTH_ENABLE: "false"
-      JVM_XMS: 256m
-      JVM_XMX: 768m
-      JVM_XMN: 256m
+      JVM_XMS: 128m
+      JVM_XMX: 384m
+      JVM_XMN: 128m
     healthcheck:
       test:
         [
@@ -129,6 +140,10 @@ services:
       <<: *db-env
       PORT: 8083
       DB_URL: "jdbc:mysql://mysql:3306/tracking_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+      # Current image has no SHIPMENT_SERVICE_URL placeholder, so pass the
+      # address as a system property. Remove this when discovery is on.
+      SHIPMENT_SERVICE_URL: http://shipment-service:8082
+      JAVA_TOOL_OPTIONS: "-Xmx192m -XX:ActiveProcessorCount=2 -Dspring.cloud.openfeign.client.config.shipment-service.url=http://shipment-service:8082"
     ports:
       - "127.0.0.1:8083:8083"
 
@@ -158,8 +173,6 @@ services:
       SPRING_DATA_REDIS_HOST: redis
     depends_on:
       mysql:
-        condition: service_healthy
-      nacos:
         condition: service_healthy
       redis:
         condition: service_healthy

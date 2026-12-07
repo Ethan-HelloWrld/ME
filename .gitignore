@@ -6,6 +6,8 @@
 # OS
 .DS_Store
 
-# Shell scripts (may contain local dev config)
-*.sh
-!run-all.sh
+# Local shell scripts (may contain local dev config)
+/dump-status.sh
+/run-service.sh
+/safety-scan.sh
+/setup.sh

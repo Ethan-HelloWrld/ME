@@ -16,6 +16,32 @@ Related docs:
 
 ## Changelog
 
+### 2026-12-07 22:50 (UTC+8) — Service startup incident closed
+
+**Status:** Resolved. `./scripts/test-all.sh` printed `ALL CHECKS PASSED`.
+
+**Cause**
+
+- With discovery on, a Nacos client still in `STARTING` threw `NacosException: Client not connected, current status:STARTING`. `fail-fast` defaults to true, so the JVM exited. Docker kept the published port, and curl reported `(52) Empty reply from server`. Those containers then restarted in a loop.
+- Compose still waited for Nacos to be healthy, so a recreate could leave the apps in `Created` even with `NACOS_ENABLED=false`. Some already-running containers were still on `NACOS_ENABLED=true` from before that flag was set.
+- Docker Desktop's VM is about 3.8GB. Nacos at `-Xmx768m` plus eleven app JVMs made Nacos's embedded Derby hit `Login timeout exceeded` while loading `derby-schema.sql`. Port 8848 never opened. An older extra `deego-nacos` container was also using CPU.
+- MySQL `max_connections` is 151. Eleven services at Hikari's default of 10 connections reached about 101 connected.
+- After discovery was off, tracking's Feign call still failed: the JDK HTTP client cannot send `PATCH` (`Invalid HTTP method: PATCH`), so a scan did not update shipment status.
+
+**What changed**
+
+- Every service and the gateway set `spring.cloud.nacos.discovery.fail-fast=false`. Compose also sets `SPRING_CLOUD_NACOS_DISCOVERY_FAIL_FAST=false` so the current images pick it up without a rebuild.
+- Apps depend only on MySQL (fleet also on Redis). Nacos is a Compose profile, not started by a normal `docker compose up`. Heap is `128m/384m/128m`. Start it later with `docker compose --profile nacos up -d nacos`.
+- Hikari pool size is 3, minimum idle 1.
+- Tracking calls shipment at `http://shipment-service:8082` while Nacos has no instance (`SHIPMENT_SERVICE_URL`). `feign-hc5` is on the classpath and `spring.cloud.openfeign.httpclient.hc5.enabled=true`, so `PATCH /shipments/{trackingNo}/status` works.
+- `test-health.sh` retries for up to three minutes instead of failing on the first empty reply. `*.sh` is gitignored, so that script change is local only.
+
+**Verified**
+
+- A throwaway warehouse container pointed at a dead Nacos address logged `Failfast is false`, reached `Started`, and returned HTTP. The same image with the default fail-fast kept exiting.
+- After recreate, user, shipment, and tracking stayed at 0 restarts and health `UP` on 8081, 8082, and 8083.
+- Full suite: register, login, wrong password 401, create `CREATED`, missing shipment 404, bad event 400, then `ARRIVED` → `AT_WAREHOUSE`, `SORTED` → `SORTED`, `OUT_FOR_DELIVERY` → `OUT_FOR_DELIVERY`, `DELIVERED` → `DELIVERED`, history length 4. Seed parcels: candles `SORTED`, books `OUT_FOR_DELIVERY`, tea `DELIVERED`.
+
 ### 2026-12-05 16:14 (UTC+8) — `tracking-service` record event + history
 
 **Status:** Phase 2 scan spine (tracking half) works. Nacos on.

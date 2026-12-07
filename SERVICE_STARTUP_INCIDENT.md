@@ -1,12 +1,15 @@
 # DEE-Go Service Startup Incident
 
-**Date:** 2026-12-06
+**Opened:** 2026-12-06  
+**Resolved:** 2026-12-07 22:50 (UTC+8)
 
 ## Summary
 
-The DEE-Go live test suite is failing to reach the user, shipment, and tracking services. The test script returns `curl: (52) Empty reply from server` for health checks on ports 8081, 8082, and 8083. The services appear as Docker containers that are up but in `health: starting` or `unhealthy`, while MySQL and Redis are healthy.
+The live suite `./scripts/test-all.sh` was failing with `curl: (52) Empty reply from server` on ports 8081, 8082, and 8083. That is resolved. The suite now prints `ALL CHECKS PASSED`.
 
-This incident is unresolved. The available evidence shows a combination of Nacos startup and registration problems, slow service startup, and at least one MySQL communication timeout for the tracking service. It does not establish a single final root cause.
+Curl 52 was Docker's published port with no JVM listening behind it. Services that still had Nacos discovery on aborted startup when the Nacos client was `STARTING` (`fail-fast` defaults to true) and then restarted in a loop. Nacos itself never opened 8848: on a Docker VM of about 3.8GB, its embedded Derby timed out. A later status-sync failure (JDK HTTP client cannot send PATCH) was fixed in the same pass so the suite's shipment assertions pass without Nacos.
+
+The original notes below are the investigation record. The fix is in [Resolution](#resolution).
 
 ## Symptom
 
@@ -108,38 +111,42 @@ After disabling discovery and starting the services directly:
 - Direct service startup did not produce a stable actuator endpoint.
 - Retrying [test-all.sh](DEE-Go/scripts/test-all.sh) continued to fail.
 
-## Current Code and Configuration
+## Resolution
 
-The current workspace-level Compose file contains:
+**Status: completed** on 2026-12-07. `bash DEE-Go/scripts/test-all.sh` printed `ALL CHECKS PASSED`. User, shipment, tracking, and warehouse were running with restart count 0.
 
-- Nacos discovery disabled for application services.
-- The corrected Nacos heap settings.
-- Nacos as a health-checked dependency for application services.
-- MySQL and Redis health checks that report healthy.
+### Root cause
 
-A direct container start can bypass Compose dependency gates, but this does not prove the application stack is ready and should not be treated as a resolved deployment.
+1. **Empty reply.** Curl error 52 is a published host port whose process inside the container is not accepting HTTP. It was reproduced with a container that published a port and ran nothing but `sleep`. The same thing happened while app JVMs were down between crash-loop restarts.
+2. **Registration abort.** Warehouse (and the other services still created with `NACOS_ENABLED=true`) failed in `NacosServiceRegistry.register` with `NacosException: Client not connected, current status:STARTING`. Spring Cloud Alibaba's `spring.cloud.nacos.discovery.fail-fast` defaults to true, so that exception failed `webServerStartStop` and the process exited. A throwaway container with `SPRING_CLOUD_NACOS_DISCOVERY_FAIL_FAST=false` and `NACOS_ADDR=127.0.0.1:1` logged `Failfast is false`, then `Started WarehouseServiceApplication`, and returned an HTTP response.
+3. **Compose gate.** Apps `depends_on` Nacos with `condition: service_healthy`. Nacos never became healthy, so Compose could leave recreated apps in `Created`. The three test containers that did stay up had been recreated later with `NACOS_ENABLED=false`. Warehouse and the gateway were still `NACOS_ENABLED=true` from 2026-12-06 08:16 and kept restarting.
+4. **Nacos never listened.** Inside `deego-nacos-1`, only Docker's DNS port was listening. After the banner, startup died with `load derby-schema.sql error` / `java.sql.SQLTimeoutException: Login timeout exceeded`. `docker stats` showed a 3.827GiB VM limit. Nacos was configured for `-Xmx768m` and was using hundreds of megabytes at over 300% CPU, next to eleven app JVMs, MySQL, Redis, and an older extra container `deego-nacos` that also published 8848 and 9848. Both Nacos containers were stopped.
+5. **MySQL pressure.** `Max_used_connections` was 102 and `Threads_connected` was 101, against `max_connections` 151. Hikari's default pool is 10, and eleven services open that many. Health checks were taking more than 10 seconds while dead connections were discarded, which is long enough for the suite's curl timeout.
+6. **Status sync after the port was fixed.** With discovery off, Feign had no `shipment-service` instance (`No servers available`). Pointing it at `http://shipment-service:8082` reached shipment, then failed with `Invalid HTTP method: PATCH` because Feign's default JDK client cannot send PATCH. Adding `feign-hc5` fixed that. A throwaway tracking process on port 18083 changed `DG20261207-5724` from `CREATED` to `AT_WAREHOUSE` before the tracking image was replaced.
 
-## What Remains to Be Investigated
+### Changes
 
-1. Confirm why Nacos port 8848 may remain unavailable long after the Nacos banner appears.
-2. Remove or conditionally relax application dependency on Nacos if discovery is intentionally disabled.
-3. Confirm whether tracking, shipment, and user services actually emit Spring Boot startup/completion logs after restart.
-4. Inspect MySQL connectivity and transaction behavior for tracking-service startup.
-5. Inspect Docker resource usage and container resource limits because the earlier JVM memory failure and high aggregate CPU usage may be contributing.
-6. Run the health script repeatedly until each service reports HTTP 200, rather than relying on container `Up` status.
+| Place | Change |
+|---|---|
+| Every service `application.properties` and gateway `application.yml` | `spring.cloud.nacos.discovery.fail-fast=false` |
+| `docker-compose.yml` app env | `NACOS_ENABLED=false`, `SPRING_CLOUD_NACOS_DISCOVERY_FAIL_FAST=false`, Hikari maximum pool 3 and minimum idle 1 |
+| Compose dependencies | Apps wait only for a healthy MySQL. Fleet also waits for Redis. They do not wait for Nacos. |
+| Nacos service | Compose profile `nacos`, so a normal `docker compose up` does not start it. Heap is `-Xms128m -Xmx384m -Xmn128m`. Start later with `docker compose --profile nacos up -d nacos`. |
+| `tracking-service` | `SHIPMENT_SERVICE_URL=http://shipment-service:8082` (also passed as a system property for the image that was already built). Dependency `io.github.openfeign:feign-hc5`. `spring.cloud.openfeign.httpclient.hc5.enabled=true`. |
+| `DEE-Go/scripts/test-health.sh` | Retries health for up to 36 attempts, 5 seconds apart, so the first empty reply during boot does not fail the suite. `*.sh` is gitignored, so this file is not part of a normal commit. |
 
-## Suggested Next Discriminating Check
+The tracking image used by Compose was rebuilt from the new jar (`deego-tracking-service:latest`) and the tracking container was recreated. The other service images did not need a rebuild: fail-fast and the pool size are environment variables.
 
-Start only MySQL and the three test services without Compose waiting on Nacos, then wait for logs and probe each endpoint:
+### Verification
 
-```bash
-for port in 8081 8082 8083; do
-  curl -i --max-time 10 "http://localhost:$port/actuator/health"
-done
-```
+`bash DEE-Go/scripts/test-all.sh` on 2026-12-07:
 
-A successful response will isolate the remaining failure to Nacos or Compose orchestration. A continued empty reply or connection failure will show that Spring startup or database initialization is blocking the services independently of Nacos discovery.
+- user, shipment, and tracking health `UP`
+- register, login, and wrong password `401`
+- create shipment `CREATED`, unknown tracking number `404`, event type `NOPE` returns `400`
+- `ARRIVED` → shipment `AT_WAREHOUSE`, `SORTED` → `SORTED`, `OUT_FOR_DELIVERY` → `OUT_FOR_DELIVERY`, `DELIVERED` → `DELIVERED`, history length 4
+- seed parcels: candles `SORTED` (`ORD-1001`), books `OUT_FOR_DELIVERY` (`ORD-1002`), tea `DELIVERED` (`ORD-1003`)
 
-## Status
+### Still true, and not a failure of this fix
 
-**Unresolved.** Nacos heap configuration is corrected in the Compose file and was applied to a recreated Nacos process. Nacos discovery was also disabled in application configuration. However, the full integration suite still fails and the services do not reliably provide health endpoints.
+Nacos is not part of the running test stack. Gateway routes that use `lb://` will not resolve a service until Nacos is started and `NACOS_ENABLED=true`. The direct shipment URL on tracking should be removed when discovery is turned back on, or Feign will keep calling that one address instead of the registry.

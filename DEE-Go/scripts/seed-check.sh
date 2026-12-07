@@ -1,0 +1,109 @@
+#!/bin/bash
+# Sample data for the live services. Needs user :8081, shipment :8082, tracking :8083.
+# Usage: bash DEE-Go/scripts/seed-check.sh
+
+set -euo pipefail
+source "$(cd "$(dirname "$0")" && pwd)/lib.sh"
+
+EMAIL="demo.shipper@deego.test"
+PASSWORD="secret12"
+
+require_up() {
+  local name="$1" url="$2"
+  if ! http GET "$url/actuator/health"; then
+    echo "FAIL $name did not answer at $url/actuator/health"
+    exit 1
+  fi
+  if [ "$HTTP_CODE" != "200" ] || ! printf '%s' "$HTTP_BODY" | grep -q '"status":"UP"'; then
+    echo "FAIL $name health HTTP $HTTP_CODE $HTTP_BODY"
+    exit 1
+  fi
+  echo "PASS $name is UP"
+}
+
+echo "== health =="
+require_up user-service "$USER_URL"
+require_up shipment-service "$SHIP_URL"
+require_up tracking-service "$TRACK_URL"
+
+echo "== account =="
+REG=$(curl -s -X POST "$USER_URL/auth/register" \
+  -H 'Content-Type: application/json' \
+  -d "{
+    \"email\": \"$EMAIL\",
+    \"password\": \"$PASSWORD\",
+    \"fullName\": \"Ada Shipper\",
+    \"role\": \"CUSTOMER\",
+    \"organizationName\": \"Ada Candles Co\"
+  }")
+
+if ! echo "$REG" | python3 -c 'import json,sys; json.load(sys.stdin)["organizationId"]' >/dev/null 2>&1; then
+  REG=$(curl -s -X POST "$USER_URL/auth/login" \
+    -H 'Content-Type: application/json' \
+    -d "{\"email\": \"$EMAIL\", \"password\": \"$PASSWORD\"}")
+fi
+
+if ! printf '%s' "$REG" | python3 -c 'import json,sys; json.load(sys.stdin)["organizationId"]' >/dev/null 2>&1; then
+  echo "FAIL register/login did not return an organization. Response:"
+  echo "$REG"
+  exit 1
+fi
+ORG_ID=$(printf '%s' "$REG" | json_get organizationId)
+USER_ID=$(printf '%s' "$REG" | json_get userId)
+echo "organizationId=$ORG_ID userId=$USER_ID"
+
+create_shipment() {
+  local sender_name="$1" sender_address="$2" recipient_name="$3" recipient_phone="$4"
+  local recipient_address="$5" weight="$6" notes="$7" order_no="$8"
+  curl -s -X POST "$SHIP_URL/shipments" \
+    -H 'Content-Type: application/json' \
+    -d "{
+      \"organizationId\": $ORG_ID,
+      \"customerUserId\": $USER_ID,
+      \"externalOrderNo\": \"$order_no\",
+      \"senderName\": \"$sender_name\",
+      \"senderPhone\": \"555-0100\",
+      \"senderAddress\": \"$sender_address\",
+      \"recipientName\": \"$recipient_name\",
+      \"recipientPhone\": \"$recipient_phone\",
+      \"recipientAddress\": \"$recipient_address\",
+      \"warehouseId\": 1,
+      \"weightKg\": $weight,
+      \"notes\": \"$notes\"
+    }"
+}
+
+scan() {
+  local tracking="$1" event="$2" actor="$3"
+  curl -s -o /dev/null -w "%{http_code}" -X POST "$TRACK_URL/tracking/events" \
+    -H 'Content-Type: application/json' \
+    -d "{\"trackingNo\":\"$tracking\",\"eventType\":\"$event\",\"actorType\":\"$actor\",\"actorId\":1}"
+}
+
+echo "== shipments =="
+S1=$(create_shipment "Ada Candles Co" "12 Warehouse Rd" "Ben Buyer" "555-0199" "88 Market St" 2.5 "Box of candles, keep upright" "ORD-1001")
+S2=$(create_shipment "Ada Candles Co" "12 Warehouse Rd" "Chen Li" "555-0144" "4 River Lane" 1.2 "Paperback books" "ORD-1002")
+S3=$(create_shipment "Ada Candles Co" "12 Warehouse Rd" "Noor Hassan" "555-0177" "19 Garden Court" 0.8 "Loose tea tins" "ORD-1003")
+
+T1=$(printf '%s' "$S1" | json_get trackingNo)
+T2=$(printf '%s' "$S2" | json_get trackingNo)
+T3=$(printf '%s' "$S3" | json_get trackingNo)
+echo "candles  $T1"
+echo "books    $T2"
+echo "tea      $T3"
+
+echo "== scans =="
+echo "candles BOOKED $(scan "$T1" BOOKED CUSTOMER) ARRIVED $(scan "$T1" ARRIVED WAREHOUSE) SORTED $(scan "$T1" SORTED WAREHOUSE)"
+echo "books   BOOKED $(scan "$T2" BOOKED CUSTOMER) ARRIVED $(scan "$T2" ARRIVED WAREHOUSE) OUT_FOR_DELIVERY $(scan "$T2" OUT_FOR_DELIVERY COURIER)"
+echo "tea     BOOKED $(scan "$T3" BOOKED CUSTOMER) ARRIVED $(scan "$T3" ARRIVED WAREHOUSE) OUT_FOR_DELIVERY $(scan "$T3" OUT_FOR_DELIVERY COURIER) DELIVERED $(scan "$T3" DELIVERED COURIER)"
+
+echo "== check =="
+echo "-- $T1 candles (expect SORTED) --"
+curl -s "$SHIP_URL/shipments/$T1"; echo
+curl -s "$TRACK_URL/tracking/$T1"; echo
+echo "-- $T2 books (expect OUT_FOR_DELIVERY) --"
+curl -s "$SHIP_URL/shipments/$T2"; echo
+curl -s "$TRACK_URL/tracking/$T2"; echo
+echo "-- $T3 tea (expect DELIVERED) --"
+curl -s "$SHIP_URL/shipments/$T3"; echo
+curl -s "$TRACK_URL/tracking/$T3"; echo

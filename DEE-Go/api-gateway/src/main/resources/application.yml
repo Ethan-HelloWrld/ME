@@ -15,6 +15,9 @@ spring:
       discovery:
         enabled: ${NACOS_ENABLED:true}
         server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        # Keep the process up if Nacos is still connecting. Otherwise the JVM exits
+        # and curl reports an empty reply on the published port.
+        fail-fast: false
     gateway:
       # Browser apps on another origin (Vite dev server, Vercel) need CORS to call us.
       globalcors:
