@@ -14,7 +14,126 @@ Related docs:
 
 ---
 
+## Today (2026-12-08)
+
+The backend journey for one parcel is in the tree, from the warehouse dock through a signed partner webhook. The live suite was run after the webhook delivery rebuild and passed. Webhook retry is written and compiles. Rebuild `notification-service` and run `test-webhook.sh` before treating retry as checked.
+
+What landed today, in order:
+
+- Warehouse arrive and sort, which write the dock row and ask tracking to record the scan.
+- An in-app `WS` message for each stored scan.
+- A planned route and a stand-in map polyline.
+- Courier, vehicle, shift, and a live GPS point in Redis.
+- A breakdown, traffic, or other delay on the open shift. A breakdown marks the van `BROKEN`.
+- A pending delay plan. Approve and reject record the decision. Apply is what replaces the courier's route.
+- A proposed route. Applying it supersedes the old route and stores one `DELAY_APPROVED` message per parcel.
+- A daily analytics report. The caller sends the counts. The same day replaces them.
+- A scripted simulation, then a live simulation that books a real parcel and leaves a pending plan.
+- Chat `ANSWER` for a tracking number and for "late today". `GUIDE` and `PREPARE` stay fixed sentences.
+- Partner webhook register, a signed POST, and a manual retry of a failed delivery (up to 3 attempts).
+
+Startup from the night before is still in force: Nacos stays off unless started with `--profile nacos`, `fail-fast` is false, and tracking can `PATCH` shipment status.
+
+## Ready for the frontend
+
+These calls exist on the service ports. The gateway does not check a token yet, so the UI should call the service ports (or the gateway only after JWT is enforced). Send `organizationId` in the body where the API asks for it. The token from login is not read by the other services.
+
+| Screen idea | Call |
+|---|---|
+| Register and log in | `POST /auth/register`, `POST /auth/login` on 8081. The reply has `accessToken`, `userId`, `email`, `role`, `organizationId`, `plan`. |
+| Book a parcel and open it | `POST /shipments`, `GET /shipments/{trackingNo}` on 8082. The label URL is a stub path, not a PDF. |
+| Scan history | `POST /tracking/events`, `GET /tracking/{trackingNo}` on 8083. A scan also moves the shipment status. |
+| Dock and sort | `POST /warehouse`, `/warehouse/arrivals`, `/warehouse/sorts`, plus parcel and backlog reads on 8084. |
+| Today's route and the map line | `POST /routes`, `GET /routes/{id}/map` on 8086. The line is a computed stand-in, not road geometry. |
+| Courier, van, shift, GPS | Fleet on 8085, including `POST /fleet/couriers/{id}/location`. |
+| Report and clear a delay | `POST /fleet/delays`, clear, and list on 8085. |
+| Manager plan | `POST /plans`, approve, reject, and `POST /plans/{id}/apply` on 8088. Apply needs an approved plan. |
+| Chat bar | `POST /chats` and follow-up messages on 8088. Parcel status and "late today" are the only looked-up answers. |
+| Day report | `POST /analytics/days` and `GET /analytics/days/{day}` on 8089. |
+| In-app messages | `GET /notifications?target={trackingNo}` on 8087. |
+| Partner webhook settings | `POST /webhooks` and `GET /webhooks?organizationId=` on 8087. Queue and retry are operator calls, not a customer screen. |
+| Demo buttons | `POST /simulations` and `POST /simulations/live` on 8090. |
+
+## Not ready for the frontend
+
+- No page is wired. `ME/frontend` is still unused.
+- The gateway does not require the JWT, and `lb://` needs Nacos.
+- There is no cancel action, and a delivered or failed parcel can still be patched to another status.
+- Roles are stored and put on the token. No service checks them.
+- Email and SMS are accepted channel names. Nothing is sent. Only `WS` rows and webhook POSTs are real.
+- Forgot password, logout, and refresh are not built. `refresh_token` exists in the user schema and is unused.
+- Chat does not answer "which courier has the most stops left" or a weekly on-time summary.
+- Plan names Small / Growing / Larger are stored and not enforced. `/partner/v1` is not built.
+- The label is not a PDF. The map line is not a road. Analytics does not add up the other databases. A model call does not sit inside `understand()` yet.
+
+## Code quality — processes that should close
+
+The happy path is connected. A warehouse scan updates tracking, shipment status, and an in-app message. A breakdown can become a plan, and applying that plan replaces the route and writes one delay message. A second apply does not send the message again. A `SENT` webhook is not posted twice. Those rules are in the services and covered by the scripts.
+
+Several processes stop halfway. A later status can still overwrite an earlier one, and the caller's role is never checked.
+
+| Process | What the code does now | What it should do |
+|---|---|---|
+| Close a delivery | `PATCH /shipments/{trackingNo}/status` writes any non-blank status. `DELIVERED` and `FAILED` can be changed again. Tracking will append another event after either one and patch the shipment again. There is no `CANCELLED` status. | A cancel, a successful delivery, and a final failure close the row. Later scans and status patches are rejected. |
+| Who may do what | Register accepts `CUSTOMER`, `COURIER`, or `MANAGER` and the JWT carries `role`. user-service is stateless and only opens `/auth/**` and health. Every other service ignores the token. `organizationId` is whatever the body says. A customer can register themselves as `MANAGER`. | The gateway checks the token. Each write checks the role and the organization on that token. A customer cannot approve a plan, open a shift, or edit another organization's parcel. |
+| Login session | Login returns an access token. There is no logout, no refresh, and no way to reject a token after it is issued. The `refresh_token` table is unused. Chat "session" is a stored conversation, not a login. | Login, refresh, and logout are one flow. A logged-out token stops working. The UI can keep a session without asking for the password on every call. |
+| Forgot password | Login fails with 401 on a bad password. There is no reset request or reset link. | A user can ask for a reset, set a new password, and the old token stops working. |
+| Email | `EMAIL` is a legal channel. `POST /notifications` stores it as `SENT` immediately and does not send mail. Scans only write `WS`. | An `EMAIL` row is queued, handed to a mail provider, and marked `SENT` only after the provider accepts it. |
+| Delay all the way through | Clearing a breakdown puts the van back to `IN_USE` or `AVAILABLE`. It does not close the plan, the proposal, or the parcel's `DELAYED` status. | Clearing the incident, rejecting the plan, or finishing the new route leaves one agreed status on the parcel and the van. |
+| Counts | Analytics stores the numbers the caller posts. It does not read shipment, fleet, or warehouse. | The day report is derived from those services, or the UI is told the numbers are hand-entered. |
+
+## To-do
+
+We will add to this list as we go. Order is not a promise of the next slice.
+
+**Confirm the last slice**
+
+- Rebuild notification, wait until `http://127.0.0.1:8087/actuator/health` is `UP`, then `bash DEE-Go/scripts/test-webhook.sh`.
+
+**Close the processes above**
+
+- Terminal shipment statuses: cancel, delivered, and failed cannot be changed again.
+- Role checks on the gateway and on each write, using the organization on the token.
+- Login session: refresh, logout, and reject a token that was logged out. Use the existing `refresh_token` table.
+- Forgot password.
+- Real email delivery, with `SENT` only after the provider accepts the message.
+- One outcome when a delay is cleared, rejected, or driven on the new route.
+
+**Accounts and product, still open**
+
+- Enforce Small / Growing / Larger.
+- Partner API `/partner/v1` (book, label, track, reschedule).
+- Label bytes instead of a stub path.
+- A model call inside `understand()` so other wording maps onto the actions the services already have.
+- Gateway JWT, then Nacos and `lb://`.
+- Road geometry, and analytics that read the other databases.
+
+**Out of this pass until we say otherwise**
+
+- Frontends.
+- RocketMQ. Cross-service calls stay direct HTTP.
+
+---
+
 ## Changelog
+
+### 2026-12-08 20:24 (UTC+8) — `notification-service` retries a failed webhook
+
+**Status:** The code is in the tree. Rebuild `notification-service` before the suite retries a delivery.
+
+**What it does**
+
+- A partner that cannot be reached, or that returns 500 or higher, stays `FAILED` and gets `next_retry_at` one minute ahead. A 4xx stays `FAILED` with no retry time.
+- `POST /webhooks/deliveries/{id}/retry` sends that delivery again and adds 1 to `attempt`. After 3 attempts the retry time is cleared.
+- A `SENT` delivery returns the same row and does not call the partner again. A delivery with no retry time is 409.
+
+**Verified**
+
+- `mvn -pl notification-service -am -DskipTests compile` succeeded.
+
+**Scripts**
+
+- `test-webhook.sh` retries an unreachable partner through the third attempt, refuses a 405, and leaves a sent delivery alone.
 
 ### 2026-12-08 20:04 (UTC+8) — `notification-service` delivers a webhook
 
@@ -504,14 +623,14 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-08 20:04 UTC+8)
+## Current snapshot (as of 2026-12-08 20:34 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | user auth, shipment create/get, tracking scans that update shipment status. Suite passed 2026-12-07, before warehouse and notification. |
+| Runnable & tested live | Suite passed 2026-12-08 through signed webhook delivery. Retry is compiled and still needs that one rebuild plus `test-webhook.sh`. |
 | Warehouse | Arrive and sort code compiles. |
-| Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. The result is `SENT` or `FAILED`. |
+| Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
 | Fleet | Courier, vehicle, shift, live GPS, and the breakdown report are in the tree. |
 | AI plan | Approving a plan records the decision. Applying an approved plan replaces the courier's route. The paste is in the tree. |
@@ -544,8 +663,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-1. Rebuild notification: `docker compose --env-file .env up --build --detach notification-service`, then wait for health and run `bash DEE-Go/scripts/test-webhook.sh`.
-2. A later model call will fill `understand()`. Gateway JWT still later. `lb://` needs Nacos started with `--profile nacos`.
+The working list is **To-do** at the top of this file. First check is still the notification rebuild and `test-webhook.sh`. After that, the process-closure items (a closed delivery stays closed, role checks, forgot password, email, and login session) come before new product surface.
 
 ---
 

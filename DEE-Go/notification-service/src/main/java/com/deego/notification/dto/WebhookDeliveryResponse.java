@@ -12,6 +12,7 @@ public class WebhookDeliveryResponse {
     private Integer attempt;
     private String status;
     private LocalDateTime createdAt;
+    private LocalDateTime nextRetryAt;
 
     public Long getId() {
         return id;
@@ -75,5 +76,13 @@ public class WebhookDeliveryResponse {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public LocalDateTime getNextRetryAt() {
+        return nextRetryAt;
+    }
+
+    public void setNextRetryAt(LocalDateTime nextRetryAt) {
+        this.nextRetryAt = nextRetryAt;
     }
 }

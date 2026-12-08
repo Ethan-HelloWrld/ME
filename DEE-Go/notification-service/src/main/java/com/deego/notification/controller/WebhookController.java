@@ -39,4 +39,9 @@ public class WebhookController {
     public WebhookDeliveryResponse queue(@PathVariable Long id, @Valid @RequestBody QueueWebhookRequest request) {
         return webhookService.queue(id, request);
     }
+
+    @PostMapping("/deliveries/{id}/retry")
+    public WebhookDeliveryResponse retry(@PathVariable Long id) {
+        return webhookService.retry(id);
+    }
 }

@@ -1,6 +1,7 @@
 package com.deego.notification.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.deego.notification.domain.WebhookDelivery;
 import com.deego.notification.domain.WebhookEndpoint;
 import com.deego.notification.dto.QueueWebhookRequest;
@@ -99,8 +100,47 @@ public class WebhookService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Event is not enabled for this webhook");
         }
         String payload = request.getPayloadJson().trim();
-        Integer httpStatus = null;
-        String status = "FAILED";
+        SendResult result = send(endpoint, eventType, payload);
+        WebhookDelivery delivery = new WebhookDelivery();
+        delivery.setEndpointId(endpoint.getId());
+        delivery.setEventType(eventType);
+        delivery.setPayloadJson(payload);
+        delivery.setAttempt(1);
+        delivery.setCreatedAt(LocalDateTime.now());
+        applyResult(delivery, result);
+        deliveryMapper.insert(delivery);
+        return toDelivery(delivery);
+    }
+
+    public WebhookDeliveryResponse retry(Long id) {
+        WebhookDelivery delivery = deliveryMapper.selectById(id);
+        if (delivery == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown delivery");
+        }
+        if ("SENT".equals(delivery.getStatus())) {
+            return toDelivery(delivery);
+        }
+        if (delivery.getNextRetryAt() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Delivery cannot be retried");
+        }
+        WebhookEndpoint endpoint = endpointMapper.selectById(delivery.getEndpointId());
+        if (endpoint == null || !Boolean.TRUE.equals(endpoint.getEnabled())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Webhook is disabled");
+        }
+        int attempt = (delivery.getAttempt() == null ? 0 : delivery.getAttempt()) + 1;
+        SendResult result = send(endpoint, delivery.getEventType(), delivery.getPayloadJson());
+        delivery.setAttempt(attempt);
+        applyResult(delivery, result);
+        deliveryMapper.update(null, new LambdaUpdateWrapper<WebhookDelivery>()
+                .eq(WebhookDelivery::getId, delivery.getId())
+                .set(WebhookDelivery::getHttpStatus, delivery.getHttpStatus())
+                .set(WebhookDelivery::getStatus, delivery.getStatus())
+                .set(WebhookDelivery::getAttempt, delivery.getAttempt())
+                .set(WebhookDelivery::getNextRetryAt, delivery.getNextRetryAt()));
+        return toDelivery(delivery);
+    }
+
+    private SendResult send(WebhookEndpoint endpoint, String eventType, String payload) {
         try {
             ResponseEntity<Void> response = http.post()
                     .uri(endpoint.getUrl())
@@ -110,23 +150,25 @@ public class WebhookService {
                     .body(payload)
                     .retrieve()
                     .toBodilessEntity();
-            httpStatus = response.getStatusCode().value();
-            status = "SENT";
+            return new SendResult(response.getStatusCode().value(), "SENT");
         } catch (RestClientResponseException ex) {
-            httpStatus = ex.getStatusCode().value();
+            return new SendResult(ex.getStatusCode().value(), "FAILED");
         } catch (Exception ex) {
-            status = "FAILED";
+            return new SendResult(null, "FAILED");
         }
-        WebhookDelivery delivery = new WebhookDelivery();
-        delivery.setEndpointId(endpoint.getId());
-        delivery.setEventType(eventType);
-        delivery.setPayloadJson(payload);
-        delivery.setHttpStatus(httpStatus);
-        delivery.setAttempt(1);
-        delivery.setStatus(status);
-        delivery.setCreatedAt(LocalDateTime.now());
-        deliveryMapper.insert(delivery);
-        return toDelivery(delivery);
+    }
+
+    private void applyResult(WebhookDelivery delivery, SendResult result) {
+        delivery.setHttpStatus(result.httpStatus);
+        delivery.setStatus(result.status);
+        boolean retryable = "FAILED".equals(result.status)
+                && (result.httpStatus == null || result.httpStatus >= 500);
+        int attempt = delivery.getAttempt() == null ? 1 : delivery.getAttempt();
+        if (retryable && attempt < 3) {
+            delivery.setNextRetryAt(LocalDateTime.now().plusMinutes(1));
+        } else {
+            delivery.setNextRetryAt(null);
+        }
     }
 
     private String sign(String secret, String body) {
@@ -182,6 +224,18 @@ public class WebhookService {
         response.setAttempt(delivery.getAttempt());
         response.setStatus(delivery.getStatus());
         response.setCreatedAt(delivery.getCreatedAt());
+        response.setNextRetryAt(delivery.getNextRetryAt());
         return response;
+    }
+
+    private static final class SendResult {
+
+        private final Integer httpStatus;
+        private final String status;
+
+        private SendResult(Integer httpStatus, String status) {
+            this.httpStatus = httpStatus;
+            this.status = status;
+        }
     }
 }
