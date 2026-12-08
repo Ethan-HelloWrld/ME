@@ -19,8 +19,8 @@ if ! docker info > /dev/null 2>&1; then
 fi
 
 # Nacos stays off unless you pass --profile nacos. The checks talk to each
-# service port directly, and they wait until user, shipment, tracking, and
-# warehouse answer. --wait is not used: the other services can still be
+# service port directly, and they wait until user, shipment, tracking,
+# warehouse, and notification answer. --wait is not used: the other services can still be
 # starting after those four are ready.
 if ! docker compose --env-file .env up --build --detach; then
     echo "Startup failed. Inspect the services with: docker compose --env-file .env logs" >&2

@@ -1,7 +1,10 @@
 package com.deego.tracking.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.deego.tracking.client.NotificationClient;
 import com.deego.tracking.client.ShipmentClient;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.deego.tracking.domain.TrackingEvent;
 import com.deego.tracking.dto.RecordEventRequest;
 import com.deego.tracking.dto.TrackingEventResponse;
@@ -30,10 +33,17 @@ public class TrackingService {
 
     private final TrackingEventMapper eventMapper;
     private final ShipmentClient shipmentClient;
+    private final NotificationClient notificationClient;
+    private final ObjectMapper objectMapper;
 
-    public TrackingService(TrackingEventMapper eventMapper, ShipmentClient shipmentClient) {
+    public TrackingService(TrackingEventMapper eventMapper,
+                           ShipmentClient shipmentClient,
+                           NotificationClient notificationClient,
+                           ObjectMapper objectMapper) {
         this.eventMapper = eventMapper;
         this.shipmentClient = shipmentClient;
+        this.notificationClient = notificationClient;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional
@@ -58,7 +68,25 @@ public class TrackingService {
 
         eventMapper.insert(event);
         syncShipmentStatus(event.getTrackingNo(), type);
+        notifyScan(event.getTrackingNo(), type);
         return toResponse(event);
+    }
+
+    private void notifyScan(String trackingNo, String eventType) {
+        try {
+            String payload = objectMapper.writeValueAsString(Map.of(
+                    "trackingNo", trackingNo,
+                    "eventType", eventType));
+            notificationClient.record(Map.of(
+                    "channel", "WS",
+                    "target", trackingNo,
+                    "templateKey", "SCAN_" + eventType,
+                    "payloadJson", payload));
+        } catch (JsonProcessingException ex) {
+            log.warn("Could not build notification for {}: {}", trackingNo, ex.toString());
+        } catch (Exception ex) {
+            log.warn("Could not notify for {} {}: {}", trackingNo, eventType, ex.toString());
+        }
     }
 
     private void syncShipmentStatus(String trackingNo, String eventType) {

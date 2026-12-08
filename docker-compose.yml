@@ -143,7 +143,8 @@ services:
       # Current image has no SHIPMENT_SERVICE_URL placeholder, so pass the
       # address as a system property. Remove this when discovery is on.
       SHIPMENT_SERVICE_URL: http://shipment-service:8082
-      JAVA_TOOL_OPTIONS: "-Xmx192m -XX:ActiveProcessorCount=2 -Dspring.cloud.openfeign.client.config.shipment-service.url=http://shipment-service:8082"
+      NOTIFICATION_SERVICE_URL: http://notification-service:8087
+      JAVA_TOOL_OPTIONS: "-Xmx192m -XX:ActiveProcessorCount=2 -Dspring.cloud.openfeign.client.config.shipment-service.url=http://shipment-service:8082 -Dspring.cloud.openfeign.client.config.notification-service.url=http://notification-service:8087"
     ports:
       - "127.0.0.1:8083:8083"
 

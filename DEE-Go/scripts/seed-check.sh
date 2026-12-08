@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sample data for the live services. Needs user :8081, shipment :8082, tracking :8083, warehouse :8084.
+# Sample data for the live services. Needs user :8081, shipment :8082, tracking :8083, warehouse :8084, routing :8086, notification :8087.
 # Usage: bash DEE-Go/scripts/seed-check.sh
 
 set -euo pipefail
@@ -26,6 +26,8 @@ require_up user-service "$USER_URL"
 require_up shipment-service "$SHIP_URL"
 require_up tracking-service "$TRACK_URL"
 require_up warehouse-service "$WH_URL"
+require_up routing-service "$ROUTE_URL"
+require_up notification-service "$NOTIFY_URL"
 
 echo "== account =="
 REG=$(curl -s -X POST "$USER_URL/auth/register" \
@@ -129,6 +131,49 @@ echo "== scans =="
 echo "candles BOOKED $(scan "$T1" BOOKED CUSTOMER) ARRIVED $(arrive "$T1") SORTED $(sort_parcel "$T1" R-EAST)"
 echo "books   BOOKED $(scan "$T2" BOOKED CUSTOMER) ARRIVED $(arrive "$T2") OUT_FOR_DELIVERY $(scan "$T2" OUT_FOR_DELIVERY COURIER)"
 echo "tea     BOOKED $(scan "$T3" BOOKED CUSTOMER) ARRIVED $(arrive "$T3") OUT_FOR_DELIVERY $(scan "$T3" OUT_FOR_DELIVERY COURIER) DELIVERED $(scan "$T3" DELIVERED COURIER)"
+
+echo "== notifications =="
+NOTES=$(curl -s "$NOTIFY_URL/notifications?target=$T1")
+if ! printf '%s' "$NOTES" | python3 -c '
+import json, sys
+rows = json.load(sys.stdin)
+keys = {r.get("templateKey") for r in rows}
+missing = [k for k in ("SCAN_BOOKED", "SCAN_ARRIVED", "SCAN_SORTED") if k not in keys]
+sys.exit(0 if not missing else 1)
+'; then
+  echo "FAIL candles missing a scan notification. Response:"
+  echo "$NOTES"
+  exit 1
+fi
+echo "PASS candles has BOOKED, ARRIVED, and SORTED messages"
+
+echo "== route =="
+TODAY="$(date +%Y-%m-%d)"
+ROUTE=$(curl -s -X POST "$ROUTE_URL/routes" \
+  -H 'Content-Type: application/json' \
+  -d "{
+    \"courierId\": 7,
+    \"serviceDate\": \"$TODAY\",
+    \"trackingNos\": [\"$T1\", \"$T2\", \"$T3\"]
+  }")
+if ! printf '%s' "$ROUTE" | python3 -c 'import json,sys; json.load(sys.stdin)["id"]' >/dev/null 2>&1; then
+  echo "FAIL create route. Response:"
+  echo "$ROUTE"
+  exit 1
+fi
+ROUTE_ID=$(printf '%s' "$ROUTE" | json_get id)
+MAP=$(curl -s "$ROUTE_URL/routes/$ROUTE_ID/map")
+if ! printf '%s' "$MAP" | python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+stops = body.get("stops") or []
+sys.exit(0 if body.get("status") == "PLANNED" and len(stops) == 3 and body.get("polyline") else 1)
+'; then
+  echo "FAIL route map. Response:"
+  echo "$MAP"
+  exit 1
+fi
+echo "PASS route $ROUTE_ID has 3 stops"
 
 echo "== check =="
 echo "-- $T1 candles (expect SORTED) --"

@@ -16,6 +16,30 @@ Related docs:
 
 ## Changelog
 
+### 2026-12-08 09:00 (UTC+8) — `notification-service` message per scan
+
+**Status:** Code is in and compiles. The live suite has not been run again since warehouse and notification were added. `./run-all.sh` rebuilds the images and then runs the checks.
+
+**What it does**
+
+- After tracking stores a scan, it calls `POST /notifications`.
+- The row is channel `WS`, target is the tracking number, template is `SCAN_` plus the event type (`SCAN_ARRIVED`).
+- Status is `SENT` immediately. There is no SMS or email provider yet. The row is the in-app message.
+- `GET /notifications?target={trackingNo}` lists that parcel's messages.
+- A channel other than `SMS`, `EMAIL`, `WS`, or `WEBHOOK` is 400.
+- If notification is down, the scan is still saved.
+- Compose sets `NOTIFICATION_SERVICE_URL` to `http://notification-service:8087`.
+
+**Scripts**
+
+- `test-notification.sh` rejects a bad channel, records `ARRIVED`, and expects one `SENT` `WS` `SCAN_ARRIVED` message.
+- `test-health.sh` and `test-all.sh` include notification on 8087.
+- `seed-check.sh` checks that the candles parcel has `SCAN_BOOKED`, `SCAN_ARRIVED`, and `SCAN_SORTED`.
+
+**Verified**
+
+- `mvn -pl tracking-service,notification-service -am -DskipTests compile` succeeded.
+
 ### 2026-12-08 08:46 (UTC+8) — `warehouse-service` arrive and sort
 
 **Status:** Code is in and compiles. The live suite has not been run again since these endpoints were added. `./run-all.sh` rebuilds the image and then runs the checks.
@@ -220,16 +244,18 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-08 08:46 UTC+8)
+## Current snapshot (as of 2026-12-08 09:00 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | user auth, shipment create/get, tracking scans that update shipment status. Suite passed 2026-12-07. |
-| Warehouse | Arrive and sort code compiles. Live check is the next `./run-all.sh`. |
+| Runnable & tested live | user auth, shipment create/get, tracking scans that update shipment status. Suite passed 2026-12-07, before warehouse and notification. |
+| Warehouse | Arrive and sort code compiles. |
+| Notification | A stored scan writes an in-app `WS` message. Compiles. |
+| Routing | Paste-in code is next. Scripts already call port 8086. |
 | Local DB | Compose MySQL on `127.0.0.1:3307`. One schema per service. |
 | Nacos | Off for a normal `docker compose up` (profile `nacos`). `fail-fast` is false. |
-| Gateway `lb://` | Not used while discovery is off. Tests call 8081–8084 directly. |
+| Gateway `lb://` | Not used while discovery is off. Tests call each service port directly. |
 | Frontends wired to APIs | Not started |
 
 ### Suggested ports (local)
@@ -252,9 +278,9 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-1. Run `./run-all.sh` and confirm `test-warehouse.sh` passes against the rebuilt image.
-2. **`notification-service`**: a message when a scan is stored.
-3. Then routing and the map.
+1. Paste the routing service (stop list, ETAs, map payload) and start it on 8086.
+2. Run `./run-all.sh`. That rebuilds warehouse, notification, and routing, then runs the suite.
+3. Fleet GPS after the map payload is live.
 4. Gateway JWT still later. `lb://` needs Nacos started with `--profile nacos`.
 
 ---
