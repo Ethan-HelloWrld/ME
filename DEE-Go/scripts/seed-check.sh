@@ -151,6 +151,26 @@ sys.exit(0 if not missing else 1)
 fi
 echo "PASS candles has BOOKED, ARRIVED, and SORTED messages"
 
+HOOK=$(curl -s -X POST "$NOTIFY_URL/webhooks" \
+  -H 'Content-Type: application/json' \
+  -d "{
+    \"organizationId\": $ORG_ID,
+    \"url\": \"https://partner.example/deego\",
+    \"secret\": \"demo-secret\",
+    \"eventTypes\": \"SCAN_ARRIVED,DELAY_APPROVED\"
+  }")
+if ! printf '%s' "$HOOK" | python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+ok = body.get("enabled") is True and body.get("eventTypes") == "SCAN_ARRIVED,DELAY_APPROVED"
+sys.exit(0 if ok else 1)
+'; then
+  echo "FAIL webhook."
+  echo "$HOOK"
+  exit 1
+fi
+echo "PASS webhook $(printf '%s' "$HOOK" | json_get id) is waiting for partner events"
+
 echo "== route =="
 TODAY="$(date +%Y-%m-%d)"
 ROUTE=$(curl -s -X POST "$ROUTE_URL/routes" \
@@ -307,6 +327,45 @@ sys.exit(0 if ok else 1)
   exit 1
 fi
 echo "PASS daily report for $TODAY"
+
+YESTERDAY="$(python3 -c 'import datetime; print((datetime.date.today()-datetime.timedelta(days=1)).isoformat())')"
+YDAY=$(curl -s -X POST "$ANALYTICS_URL/analytics/days" \
+  -H 'Content-Type: application/json' \
+  -d "{
+    \"day\": \"$YESTERDAY\",
+    \"delivery\": {\"delivered\": 1, \"onTime\": 1, \"late\": 0, \"failed\": 0},
+    \"fleet\": {\"activeCouriers\": 1, \"stopsCompleted\": 0, \"incidents\": 1},
+    \"warehouse\": {\"arrived\": 3, \"sorted\": 1, \"backlogPeak\": 1}
+  }")
+if ! printf '%s' "$YDAY" | python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+sys.exit(0 if body.get("delivery", {}).get("late") == 0 else 1)
+'; then
+  echo "FAIL yesterday report."
+  echo "$YDAY"
+  exit 1
+fi
+
+LATE=$(curl -s -X POST "$AI_URL/chats" \
+  -H 'Content-Type: application/json' \
+  -d "{
+    \"userId\": $USER_ID,
+    \"organizationId\": $ORG_ID,
+    \"mode\": \"ANSWER\",
+    \"message\": \"How many deliveries are late today?\"
+  }")
+if ! printf '%s' "$LATE" | python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+messages = body.get("messages") or []
+sys.exit(0 if messages and messages[-1].get("content") == "No deliveries are late today." else 1)
+'; then
+  echo "FAIL late chat."
+  echo "$LATE"
+  exit 1
+fi
+echo "PASS chat $(printf '%s' "$LATE" | json_get id) reports no late deliveries"
 
 SIM=$(curl -s -X POST "$SIM_URL/simulations" \
   -H 'Content-Type: application/json' \

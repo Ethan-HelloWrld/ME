@@ -222,6 +222,7 @@ services:
       DB_URL: "jdbc:mysql://mysql:3306/ai_agent_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
       ROUTING_SERVICE_URL: http://routing-service:8086
       SHIPMENT_SERVICE_URL: http://shipment-service:8082
+      ANALYTICS_SERVICE_URL: http://analytics-service:8089
     ports:
       - "127.0.0.1:8088:8088"
 

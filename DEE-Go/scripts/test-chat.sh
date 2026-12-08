@@ -264,3 +264,63 @@ sys.exit(0 if messages and messages[-1].get("content") == expected else 1)
   exit 1
 fi
 echo "PASS a guide keeps the fixed reply"
+
+record_day() {
+  local day="$1" late="$2"
+  http POST "$ANALYTICS_URL/analytics/days" "{
+    \"day\": \"$day\",
+    \"delivery\": {\"delivered\": 4, \"onTime\": 1, \"late\": $late, \"failed\": 0},
+    \"fleet\": {\"activeCouriers\": 1, \"stopsCompleted\": 0, \"incidents\": 0},
+    \"warehouse\": {\"arrived\": 1, \"sorted\": 1, \"backlogPeak\": 0}
+  }"
+  if [ "$HTTP_CODE" != "200" ]; then
+    echo "FAIL record $day HTTP $HTTP_CODE $HTTP_BODY"
+    exit 1
+  fi
+}
+
+TODAY="$(date +%Y-%m-%d)"
+YESTERDAY="$(python3 -c 'import datetime; print((datetime.date.today()-datetime.timedelta(days=1)).isoformat())')"
+record_day "$TODAY" 3
+record_day "$YESTERDAY" 3
+
+http POST "$AI_URL/chats" '{
+  "userId": 1,
+  "mode": "ANSWER",
+  "message": "How many deliveries are late today?"
+}'
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL late chat HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+if ! printf '%s' "$HTTP_BODY" | python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+messages = body.get("messages") or []
+sys.exit(0 if messages and messages[-1].get("content") == "3 deliveries are late today." else 1)
+'; then
+  echo "FAIL late answer $HTTP_BODY"
+  exit 1
+fi
+echo "PASS the chat reports 3 late deliveries"
+
+http POST "$AI_URL/chats" '{
+  "userId": 1,
+  "mode": "GUIDE",
+  "message": "How many deliveries are late today?"
+}'
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL late guide HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+if ! printf '%s' "$HTTP_BODY" | python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+messages = body.get("messages") or []
+expected = "Do this yourself in the console. You asked: How many deliveries are late today?"
+sys.exit(0 if messages and messages[-1].get("content") == expected else 1)
+'; then
+  echo "FAIL late guide $HTTP_BODY"
+  exit 1
+fi
+echo "PASS a late question in guide keeps the fixed reply"

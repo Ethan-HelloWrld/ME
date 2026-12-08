@@ -11,10 +11,12 @@ import com.deego.ai_agent_service.mapper.ChatMessageMapper;
 import com.deego.ai_agent_service.mapper.ChatSessionMapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -39,17 +41,20 @@ public class ChatService {
     private final ObjectMapper objectMapper;
     private final RestClient http;
     private final String shipmentUrl;
+    private final String analyticsUrl;
 
     public ChatService(ChatSessionMapper sessionMapper,
             ChatMessageMapper messageMapper,
             ObjectMapper objectMapper,
             RestClient.Builder restClientBuilder,
-            @Value("${shipment.service-url:http://localhost:8082}") String shipmentUrl) {
+            @Value("${shipment.service-url:http://localhost:8082}") String shipmentUrl,
+            @Value("${analytics.service-url:http://localhost:8089}") String analyticsUrl) {
         this.sessionMapper = sessionMapper;
         this.messageMapper = messageMapper;
         this.objectMapper = objectMapper;
         this.http = restClientBuilder.build();
         this.shipmentUrl = shipmentUrl;
+        this.analyticsUrl = analyticsUrl;
     }
 
     @Transactional
@@ -105,22 +110,29 @@ public class ChatService {
             return "Here is a draft. Confirm it before anything is submitted. You asked: " + text;
         }
         Understood ask = understand(text);
-        if (ask.trackingNo == null) {
-            return "I can look this up in DEE-Go. You asked: " + text;
+        if ("SHIPMENT_STATUS".equals(ask.action)) {
+            trace.put("action", ask.action);
+            trace.put("trackingNo", ask.trackingNo);
+            return shipmentStatus(ask.trackingNo);
         }
-        trace.put("action", ask.action);
-        trace.put("trackingNo", ask.trackingNo);
-        return shipmentStatus(ask.trackingNo);
+        if ("LATE_TODAY".equals(ask.action)) {
+            trace.put("action", ask.action);
+            return lateToday();
+        }
+        return "I can look this up in DEE-Go. You asked: " + text;
     }
 
     // Recognizes a request the services can already run.
     // A later model call will turn any wording into one of these actions.
     private Understood understand(String text) {
         Matcher matcher = TRACKING_NO.matcher(text);
-        if (!matcher.find()) {
-            return Understood.none();
+        if (matcher.find()) {
+            return Understood.shipmentStatus(matcher.group());
         }
-        return Understood.shipmentStatus(matcher.group());
+        if (text.toLowerCase(Locale.ROOT).contains("late today")) {
+            return Understood.lateToday();
+        }
+        return Understood.none();
     }
 
     private String shipmentStatus(String trackingNo) {
@@ -141,6 +153,36 @@ public class ChatService {
             return "Shipments did not answer.";
         } catch (Exception ex) {
             return "Shipments did not answer.";
+        }
+    }
+
+    private String lateToday() {
+        try {
+            Map<String, Object> body = http.get()
+                    .uri(analyticsUrl + "/analytics/days/" + LocalDate.now())
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<Map<String, Object>>() {
+                    });
+            Object delivery = body == null ? null : body.get("delivery");
+            Object late = delivery instanceof Map<?, ?> counts ? counts.get("late") : null;
+            if (!(late instanceof Number countValue)) {
+                return "Analytics did not answer.";
+            }
+            int count = countValue.intValue();
+            if (count == 0) {
+                return "No deliveries are late today.";
+            }
+            if (count == 1) {
+                return "1 delivery is late today.";
+            }
+            return count + " deliveries are late today.";
+        } catch (RestClientResponseException ex) {
+            if (ex.getStatusCode().value() == 404) {
+                return "No report is stored for today.";
+            }
+            return "Analytics did not answer.";
+        } catch (Exception ex) {
+            return "Analytics did not answer.";
         }
     }
 
@@ -238,6 +280,10 @@ public class ChatService {
 
         private static Understood shipmentStatus(String trackingNo) {
             return new Understood("SHIPMENT_STATUS", trackingNo);
+        }
+
+        private static Understood lateToday() {
+            return new Understood("LATE_TODAY", null);
         }
     }
 }

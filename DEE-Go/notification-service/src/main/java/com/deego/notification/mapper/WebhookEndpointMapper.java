@@ -1,0 +1,9 @@
+package com.deego.notification.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.deego.notification.domain.WebhookEndpoint;
+import org.apache.ibatis.annotations.Mapper;
+
+@Mapper
+public interface WebhookEndpointMapper extends BaseMapper<WebhookEndpoint> {
+}

@@ -16,6 +16,64 @@ Related docs:
 
 ## Changelog
 
+### 2026-12-08 20:04 (UTC+8) — `notification-service` delivers a webhook
+
+**Status:** The code is in the tree. Rebuild `notification-service` before the suite queues a webhook event.
+
+**What it does**
+
+- `POST /webhooks/{id}/events` POSTs the payload to the partner URL. The body is signed with the endpoint secret in `X-Deego-Signature` (HMAC-SHA256). `X-Deego-Event` names the event.
+- A 2xx reply is stored as `SENT` with the HTTP status and attempt 1. An HTTP error is `FAILED` with that status. A partner that cannot be reached is `FAILED` with no HTTP status.
+- Registering an endpoint is unchanged. The secret is still not returned.
+
+**Verified**
+
+- `mvn -pl notification-service -am -DskipTests compile` succeeded.
+
+**Scripts**
+
+- `test-webhook.sh` records a failed call to an example partner, then delivers `SCAN_SORTED` to this service's own notification inbox and expects `SENT`.
+
+### 2026-12-08 19:50 (UTC+8) — `notification-service` partner webhook
+
+**Status:** The code is in the tree. Rebuild `notification-service` before the suite registers a webhook.
+
+**What it does**
+
+- `POST /webhooks` stores an organization's URL, secret, and event list. The same organization and URL returns the existing row. The secret is not sent back.
+- `GET /webhooks?organizationId=` lists that organization's endpoints. An organization with none returns an empty list.
+- `POST /webhooks/{id}/events` queues one delivery as `PENDING`. An event outside the list is 400. The partner URL is not called yet.
+
+**Verified**
+
+- `mvn -pl notification-service -am -DskipTests compile` succeeded.
+
+**Scripts**
+
+- `test-webhook.sh` registers an endpoint, reads it back, and queues `SCAN_ARRIVED`.
+- `seed-check.sh` registers `https://partner.example/deego` for the demo organization.
+- `test-all.sh` runs the webhook check after the notification check.
+
+### 2026-12-08 16:18 (UTC+8) — `ai-agent-service` chat reads today's late count
+
+**Status:** The code is in the tree. Rebuild `ai-agent-service` before the suite asks how many deliveries are late.
+
+**What it does**
+
+- `ANSWER` treats the words "late today" as the action `LATE_TODAY` and reads `GET /analytics/days/{today}`.
+- The reply is `3 deliveries are late today.`, `1 delivery is late today.`, or `No deliveries are late today.` A day with no row says `No report is stored for today.` If analytics does not answer, the chat is still stored.
+- A tracking number is still a parcel lookup. `GUIDE` and `PREPARE` stay fixed sentences.
+- `understand()` remains the place a later model call will choose one of these actions.
+
+**Verified**
+
+- `mvn -pl ai-agent-service -am -DskipTests compile` succeeded.
+
+**Scripts**
+
+- `test-chat.sh` stores the same late count for today and yesterday, then checks the reply and a guide.
+- `seed-check.sh` stores today and yesterday as 0 late, then expects `No deliveries are late today.`
+
 ### 2026-12-08 16:04 (UTC+8) — `ai-agent-service` chat looks up a parcel
 
 **Status:** The code is in the tree. Rebuild `ai-agent-service` before the suite asks where a parcel is.
@@ -446,18 +504,18 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-08 16:04 UTC+8)
+## Current snapshot (as of 2026-12-08 20:04 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
 | Runnable & tested live | user auth, shipment create/get, tracking scans that update shipment status. Suite passed 2026-12-07, before warehouse and notification. |
 | Warehouse | Arrive and sort code compiles. |
-| Notification | A stored scan writes an in-app `WS` message. Compiles. |
+| Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. The result is `SENT` or `FAILED`. |
 | Routing | Stop list and map payload are in the tree. |
 | Fleet | Courier, vehicle, shift, live GPS, and the breakdown report are in the tree. |
 | AI plan | Approving a plan records the decision. Applying an approved plan replaces the courier's route. The paste is in the tree. |
-| Chat | A question, a guide, and a draft are stored. `ANSWER` returns the status of a named parcel. A later model call will turn any wording into an action. |
+| Chat | `ANSWER` returns a named parcel's status and today's late count. `GUIDE` and `PREPARE` stay fixed replies. A later model call will choose the action. |
 | Proposed route | Applying a proposal supersedes the live route and stores a delay message. The paste is in the tree. |
 | Analytics | One set of daily counts is in the tree. Recording the same day replaces them. |
 | Simulation | `POST /simulations` stores the demo beats. `POST /simulations/live` books a real parcel and leaves a pending plan. Both pastes are in the tree. |
@@ -486,9 +544,8 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-1. Rebuild ai-agent: `docker compose --env-file .env up --build --detach ai-agent-service`, then `bash DEE-Go/scripts/test-chat.sh`.
-2. A later model call will fill `understand()` so any wording becomes an action the services already expose. Parcel status is the first action.
-3. Gateway JWT still later. `lb://` needs Nacos started with `--profile nacos`.
+1. Rebuild notification: `docker compose --env-file .env up --build --detach notification-service`, then wait for health and run `bash DEE-Go/scripts/test-webhook.sh`.
+2. A later model call will fill `understand()`. Gateway JWT still later. `lb://` needs Nacos started with `--profile nacos`.
 
 ---
 
