@@ -238,6 +238,22 @@ sys.exit(0 if body.get("status") == "PENDING" and body.get("proposedRouteId") is
 fi
 echo "PASS delay plan $(printf '%s' "$PLAN" | json_get id) is pending"
 
+PLAN_ID=$(printf '%s' "$PLAN" | json_get id)
+PROP=$(curl -s -X POST "$ROUTE_URL/routes/proposals" \
+  -H 'Content-Type: application/json' \
+  -d "{\"delayPlanId\":$PLAN_ID,\"courierId\":7,\"serviceDate\":\"$TODAY\",\"trackingNos\":[\"$T1\",\"$T2\",\"$T3\"]}")
+if ! printf '%s' "$PROP" | python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+nos = body.get("trackingNos") or []
+sys.exit(0 if body.get("status") == "PENDING" and body.get("routeId") is None and len(nos) == 3 else 1)
+'; then
+  echo "FAIL proposed route."
+  echo "$PROP"
+  exit 1
+fi
+echo "PASS proposed route $(printf '%s' "$PROP" | json_get id) is waiting for a manager"
+
 echo "== check =="
 echo "-- $T1 candles (expect SORTED) --"
 curl -s "$SHIP_URL/shipments/$T1"; echo

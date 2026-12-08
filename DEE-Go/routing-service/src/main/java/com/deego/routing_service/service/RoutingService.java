@@ -1,21 +1,32 @@
 package com.deego.routing_service.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.deego.routing_service.client.NotificationClient;
 import com.deego.routing_service.domain.DeliveryRoute;
+import com.deego.routing_service.domain.ProposedRoute;
 import com.deego.routing_service.domain.RouteStop;
+import com.deego.routing_service.dto.CreateProposalRequest;
 import com.deego.routing_service.dto.CreateRouteRequest;
 import com.deego.routing_service.dto.MapResponse;
 import com.deego.routing_service.dto.MapStopResponse;
+import com.deego.routing_service.dto.NotifyRequest;
+import com.deego.routing_service.dto.ProposalResponse;
 import com.deego.routing_service.dto.RouteResponse;
 import com.deego.routing_service.mapper.DeliveryRouteMapper;
+import com.deego.routing_service.mapper.ProposedRouteMapper;
 import com.deego.routing_service.mapper.RouteStopMapper;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +35,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class RoutingService {
 
+    private static final Logger log = LoggerFactory.getLogger(RoutingService.class);
     private static final BigDecimal WAREHOUSE_LNG = new BigDecimal("121.4737000");
     private static final BigDecimal WAREHOUSE_LAT = new BigDecimal("31.2304000");
     private static final BigDecimal LNG_STEP = new BigDecimal("0.0100000");
@@ -31,53 +43,32 @@ public class RoutingService {
 
     private final DeliveryRouteMapper routeMapper;
     private final RouteStopMapper stopMapper;
+    private final ProposedRouteMapper proposedRouteMapper;
+    private final NotificationClient notificationClient;
+    private final ObjectMapper objectMapper;
 
-    public RoutingService(DeliveryRouteMapper routeMapper, RouteStopMapper stopMapper) {
+    public RoutingService(DeliveryRouteMapper routeMapper,
+            RouteStopMapper stopMapper,
+            ProposedRouteMapper proposedRouteMapper,
+            NotificationClient notificationClient,
+            ObjectMapper objectMapper) {
         this.routeMapper = routeMapper;
         this.stopMapper = stopMapper;
+        this.proposedRouteMapper = proposedRouteMapper;
+        this.notificationClient = notificationClient;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional
     public RouteResponse create(CreateRouteRequest request) {
         List<String> trackingNos = cleanTrackingNos(request.getTrackingNos());
-        List<RouteStop> stops = new ArrayList<>();
-        StringBuilder polyline = new StringBuilder();
-        polyline.append(WAREHOUSE_LNG.toPlainString()).append(',').append(WAREHOUSE_LAT.toPlainString());
-
-        LocalDateTime firstEta = LocalDateTime.of(request.getServiceDate(), LocalTime.of(9, 0));
-        for (int i = 0; i < trackingNos.size(); i++) {
-            int sequence = i + 1;
-            BigDecimal lng = lng(sequence);
-            BigDecimal lat = lat(sequence);
-            polyline.append(';').append(lng.toPlainString()).append(',').append(lat.toPlainString());
-
-            RouteStop stop = new RouteStop();
-            stop.setSequenceNo(sequence);
-            stop.setTrackingNo(trackingNos.get(i));
-            stop.setPlannedEta(firstEta.plusMinutes(30L * i));
-            stop.setStopStatus("PENDING");
-            stops.add(stop);
-        }
-
-        DeliveryRoute route = new DeliveryRoute();
-        route.setCourierId(request.getCourierId());
-        route.setServiceDate(request.getServiceDate());
-        route.setStatus("PLANNED");
-        route.setPolyline(polyline.toString());
-        route.setCreatedAt(LocalDateTime.now());
-        routeMapper.insert(route);
-
-        for (RouteStop stop : stops) {
-            stop.setRouteId(route.getId());
-            stopMapper.insert(stop);
-        }
-
+        DeliveryRoute route = insertRoute(request.getCourierId(), request.getServiceDate(), trackingNos);
         RouteResponse response = new RouteResponse();
         response.setId(route.getId());
         response.setCourierId(route.getCourierId());
         response.setServiceDate(route.getServiceDate());
         response.setStatus(route.getStatus());
-        response.setStopCount(stops.size());
+        response.setStopCount(trackingNos.size());
         return response;
     }
 
@@ -110,7 +101,153 @@ public class RoutingService {
         return response;
     }
 
+    @Transactional
+    public ProposalResponse propose(CreateProposalRequest request) {
+        List<String> trackingNos = cleanTrackingNos(request.getTrackingNos());
+        ProposedRoute existing = proposalForPlan(request.getDelayPlanId());
+        if (existing != null) {
+            return toProposal(existing);
+        }
+        StoredProposal stored = new StoredProposal();
+        stored.setServiceDate(request.getServiceDate().toString());
+        stored.setTrackingNos(trackingNos);
+        ProposedRoute proposal = new ProposedRoute();
+        proposal.setDelayPlanId(request.getDelayPlanId());
+        proposal.setCourierId(request.getCourierId());
+        proposal.setStatus("PENDING");
+        proposal.setPolyline(polyline(trackingNos));
+        proposal.setStopsJson(writeJson(stored));
+        proposal.setCreatedAt(LocalDateTime.now());
+        proposedRouteMapper.insert(proposal);
+        return toProposal(proposal);
+    }
+
+    public ProposalResponse proposal(Long id) {
+        return toProposal(requireProposal(id));
+    }
+
+    @Transactional
+    public ProposalResponse apply(Long id) {
+        ProposedRoute proposal = requireProposal(id);
+        StoredProposal stored = readStored(proposal);
+        if ("APPROVED".equals(proposal.getStatus())) {
+            return toProposal(proposal);
+        }
+        LocalDate serviceDate = LocalDate.parse(stored.getServiceDate());
+        List<DeliveryRoute> planned = routeMapper.selectList(
+                new LambdaQueryWrapper<DeliveryRoute>()
+                        .eq(DeliveryRoute::getCourierId, proposal.getCourierId())
+                        .eq(DeliveryRoute::getServiceDate, serviceDate)
+                        .eq(DeliveryRoute::getStatus, "PLANNED"));
+        for (DeliveryRoute route : planned) {
+            route.setStatus("SUPERSEDED");
+            routeMapper.updateById(route);
+            List<RouteStop> stops = stopMapper.selectList(
+                    new LambdaQueryWrapper<RouteStop>().eq(RouteStop::getRouteId, route.getId()));
+            for (RouteStop stop : stops) {
+                if ("PENDING".equals(stop.getStopStatus())) {
+                    stop.setStopStatus("REASSIGNED");
+                    stopMapper.updateById(stop);
+                }
+            }
+        }
+        DeliveryRoute route = insertRoute(proposal.getCourierId(), serviceDate, stored.getTrackingNos());
+        stored.setAppliedRouteId(route.getId());
+        proposal.setStatus("APPROVED");
+        proposal.setStopsJson(writeJson(stored));
+        proposedRouteMapper.updateById(proposal);
+        notifyStops(proposal.getDelayPlanId(), stored.getTrackingNos());
+        return toProposal(proposal);
+    }
+
+    private DeliveryRoute insertRoute(Long courierId, LocalDate serviceDate, List<String> trackingNos) {
+        LocalDateTime firstEta = LocalDateTime.of(serviceDate, LocalTime.of(9, 0));
+        DeliveryRoute route = new DeliveryRoute();
+        route.setCourierId(courierId);
+        route.setServiceDate(serviceDate);
+        route.setStatus("PLANNED");
+        route.setPolyline(polyline(trackingNos));
+        route.setCreatedAt(LocalDateTime.now());
+        routeMapper.insert(route);
+        for (int i = 0; i < trackingNos.size(); i++) {
+            RouteStop stop = new RouteStop();
+            stop.setRouteId(route.getId());
+            stop.setSequenceNo(i + 1);
+            stop.setTrackingNo(trackingNos.get(i));
+            stop.setPlannedEta(firstEta.plusMinutes(30L * i));
+            stop.setStopStatus("PENDING");
+            stopMapper.insert(stop);
+        }
+        return route;
+    }
+
+    private void notifyStops(Long delayPlanId, List<String> trackingNos) {
+        for (String trackingNo : trackingNos) {
+            try {
+                NotifyRequest request = new NotifyRequest();
+                request.setChannel("WS");
+                request.setTarget(trackingNo);
+                request.setTemplateKey("DELAY_APPROVED");
+                request.setPayloadJson(objectMapper.writeValueAsString(
+                        Map.of("trackingNo", trackingNo, "delayPlanId", delayPlanId)));
+                notificationClient.send(request);
+            } catch (Exception ex) {
+                log.warn("Delay message for {} was not stored: {}", trackingNo, ex.toString());
+            }
+        }
+    }
+
+    private ProposedRoute proposalForPlan(Long delayPlanId) {
+        List<ProposedRoute> rows = proposedRouteMapper.selectList(
+                new LambdaQueryWrapper<ProposedRoute>()
+                        .eq(ProposedRoute::getDelayPlanId, delayPlanId)
+                        .orderByDesc(ProposedRoute::getId)
+                        .last("LIMIT 1"));
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    private ProposedRoute requireProposal(Long id) {
+        ProposedRoute proposal = proposedRouteMapper.selectById(id);
+        if (proposal == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown proposal");
+        }
+        return proposal;
+    }
+
+    private ProposalResponse toProposal(ProposedRoute proposal) {
+        StoredProposal stored = readStored(proposal);
+        ProposalResponse response = new ProposalResponse();
+        response.setId(proposal.getId());
+        response.setDelayPlanId(proposal.getDelayPlanId());
+        response.setCourierId(proposal.getCourierId());
+        response.setServiceDate(LocalDate.parse(stored.getServiceDate()));
+        response.setStatus(proposal.getStatus());
+        response.setPolyline(proposal.getPolyline());
+        response.setTrackingNos(stored.getTrackingNos());
+        response.setRouteId(stored.getAppliedRouteId());
+        return response;
+    }
+
+    private StoredProposal readStored(ProposedRoute proposal) {
+        try {
+            return objectMapper.readValue(proposal.getStopsJson(), StoredProposal.class);
+        } catch (Exception ex) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Stored proposal is unreadable");
+        }
+    }
+
+    private String writeJson(StoredProposal stored) {
+        try {
+            return objectMapper.writeValueAsString(stored);
+        } catch (Exception ex) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Proposal could not be stored");
+        }
+    }
+
     private List<String> cleanTrackingNos(List<String> raw) {
+        if (raw == null || raw.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A route needs at least one parcel");
+        }
         List<String> trackingNos = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (String value : raw) {
@@ -126,11 +263,52 @@ public class RoutingService {
         return trackingNos;
     }
 
+    private String polyline(List<String> trackingNos) {
+        StringBuilder line = new StringBuilder();
+        line.append(WAREHOUSE_LNG.toPlainString()).append(',').append(WAREHOUSE_LAT.toPlainString());
+        for (int i = 0; i < trackingNos.size(); i++) {
+            int sequence = i + 1;
+            line.append(';').append(lng(sequence).toPlainString()).append(',').append(lat(sequence).toPlainString());
+        }
+        return line.toString();
+    }
+
     private BigDecimal lng(int sequence) {
         return WAREHOUSE_LNG.add(LNG_STEP.multiply(BigDecimal.valueOf(sequence)));
     }
 
     private BigDecimal lat(int sequence) {
         return WAREHOUSE_LAT.add(LAT_STEP.multiply(BigDecimal.valueOf(sequence)));
+    }
+
+    public static class StoredProposal {
+
+        private String serviceDate;
+        private List<String> trackingNos;
+        private Long appliedRouteId;
+
+        public String getServiceDate() {
+            return serviceDate;
+        }
+
+        public void setServiceDate(String serviceDate) {
+            this.serviceDate = serviceDate;
+        }
+
+        public List<String> getTrackingNos() {
+            return trackingNos;
+        }
+
+        public void setTrackingNos(List<String> trackingNos) {
+            this.trackingNos = trackingNos;
+        }
+
+        public Long getAppliedRouteId() {
+            return appliedRouteId;
+        }
+
+        public void setAppliedRouteId(Long appliedRouteId) {
+            this.appliedRouteId = appliedRouteId;
+        }
     }
 }

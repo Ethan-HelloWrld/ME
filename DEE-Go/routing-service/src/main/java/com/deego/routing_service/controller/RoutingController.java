@@ -1,7 +1,9 @@
 package com.deego.routing_service.controller;
 
+import com.deego.routing_service.dto.CreateProposalRequest;
 import com.deego.routing_service.dto.CreateRouteRequest;
 import com.deego.routing_service.dto.MapResponse;
+import com.deego.routing_service.dto.ProposalResponse;
 import com.deego.routing_service.dto.RouteResponse;
 import com.deego.routing_service.service.RoutingService;
 import jakarta.validation.Valid;
@@ -30,5 +32,20 @@ public class RoutingController {
     @GetMapping("/{id}/map")
     public MapResponse map(@PathVariable Long id) {
         return routingService.map(id);
+    }
+
+    @PostMapping("/proposals")
+    public ProposalResponse propose(@Valid @RequestBody CreateProposalRequest request) {
+        return routingService.propose(request);
+    }
+
+    @GetMapping("/proposals/{id}")
+    public ProposalResponse proposal(@PathVariable Long id) {
+        return routingService.proposal(id);
+    }
+
+    @PostMapping("/proposals/{id}/apply")
+    public ProposalResponse apply(@PathVariable Long id) {
+        return routingService.apply(id);
     }
 }

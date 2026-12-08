@@ -16,6 +16,27 @@ Related docs:
 
 ## Changelog
 
+### 2026-12-08 10:55 (UTC+8) — `ai-agent-service` delay plan
+
+**Status:** The paste is in the tree. Rebuild `ai-agent-service` before the suite calls port 8088 for `/plans`.
+
+**What it does**
+
+- `POST /plans` stores a `PENDING` plan for an incident. Parcels are ranked in the order they were sent. Each one gets a draft `WS` message on the plan.
+- An empty list or a repeated tracking number is 400. Drafting again while a plan is still `PENDING` returns that same plan.
+- `POST /plans/{id}/approve` and `POST /plans/{id}/reject` record the decision. Deciding the other way after that is 409.
+- `proposedRouteId` stays empty. Approving a plan does not move stops and does not send the draft.
+
+**Verified**
+
+- `mvn -pl ai-agent-service -am -DskipTests compile` succeeded.
+
+**Scripts**
+
+- `test-plan.sh` drafts a plan from a breakdown, approves it, and rejects a second plan.
+- `seed-check.sh` leaves a pending plan on the demo breakdown.
+- Health and `test-all.sh` include ai-agent on 8088.
+
 ### 2026-12-08 10:40 (UTC+8) — `fleet-service` breakdown report
 
 **Status:** The paste is in the tree. The image that is running was rebuilt after this paste.
@@ -309,7 +330,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-08 10:40 UTC+8)
+## Current snapshot (as of 2026-12-08 10:55 UTC+8)
 
 | Item | State |
 |---|---|
@@ -319,7 +340,8 @@ curl -s -X POST http://localhost:8081/auth/login \
 | Notification | A stored scan writes an in-app `WS` message. Compiles. |
 | Routing | Stop list and map payload are in the tree. |
 | Fleet | Courier, vehicle, shift, live GPS, and the breakdown report are in the tree. |
-| AI plan | Paste-in code is next. Scripts already call port 8088. Approving a plan does not move stops or message customers. |
+| AI plan | A pending plan, with approve and reject, is in the tree. Approving it does not move stops. |
+| Proposed route | Paste-in code is next. Scripts already call `POST /routes/proposals`. Applying one supersedes the live route and stores a delay message. |
 | Local DB | Compose MySQL on `127.0.0.1:3307`. One schema per service. |
 | Nacos | Off for a normal `docker compose up` (profile `nacos`). `fail-fast` is false. |
 | Gateway `lb://` | Not used while discovery is off. Tests call each service port directly. |
@@ -345,10 +367,9 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-1. Paste the delay plan onto ai-agent (`POST /plans`, approve, reject) and rebuild that one service: `docker compose --env-file .env up --build --detach ai-agent-service`.
-2. Run `bash DEE-Go/scripts/test-all.sh`. The stack is already up, so a full `./run-all.sh` is not required for this slice.
-3. A proposed route comes after a manager can approve a plan. That is when stops move and customer messages go out.
-4. Gateway JWT still later. `lb://` needs Nacos started with `--profile nacos`.
+1. Paste the proposed route onto routing (`POST /routes/proposals`, then apply). The notification URL is already in routing's properties and in Compose.
+2. Rebuild that one service: `docker compose --env-file .env up --build --detach routing-service`, then `bash DEE-Go/scripts/test-proposal.sh`.
+3. Gateway JWT still later. `lb://` needs Nacos started with `--profile nacos`.
 
 ---
 

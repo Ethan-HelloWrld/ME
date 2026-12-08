@@ -193,6 +193,7 @@ services:
       <<: *db-env
       PORT: 8086
       DB_URL: "jdbc:mysql://mysql:3306/routing_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+      NOTIFICATION_SERVICE_URL: http://notification-service:8087
     ports:
       - "127.0.0.1:8086:8086"
 
