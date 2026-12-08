@@ -16,6 +16,28 @@ Related docs:
 
 ## Changelog
 
+### 2026-12-08 10:40 (UTC+8) — `fleet-service` breakdown report
+
+**Status:** The paste is in the tree. The image that is running was rebuilt after this paste.
+
+**What it does**
+
+- `POST /fleet/delays` records a `BREAKDOWN`, `TRAFFIC`, or `OTHER` on the courier's open shift. A report before a shift is 400.
+- `BREAKDOWN` sets the vehicle to `BROKEN`. Traffic and other reasons leave it `IN_USE`.
+- Reporting again while one incident is still open returns that same row, so the demo seed can run more than once.
+- `POST /fleet/delays/{id}/clear` sets `clearedAt`. Clearing a breakdown puts the van back to `IN_USE` while the shift is still active.
+- `GET /fleet/delays/{id}` and `GET /fleet/delays?vehicleId=`.
+- This request stores the incident. It does not message the customer.
+
+**Verified**
+
+- `mvn -pl fleet-service -am -DskipTests compile` succeeded.
+
+**Scripts**
+
+- `test-delay.sh` covers the bad reason, the open incident, clear, and a later traffic report.
+- `seed-check.sh` leaves a flat-tire breakdown open on `DEE-100`.
+
 ### 2026-12-08 09:51 (UTC+8) — `fleet-service` courier, vehicle, shift, live position
 
 **Status:** The paste is in the tree. Live suite still has not been run since warehouse, notification, routing, and fleet were added.
@@ -287,7 +309,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-08 09:51 UTC+8)
+## Current snapshot (as of 2026-12-08 10:40 UTC+8)
 
 | Item | State |
 |---|---|
@@ -296,7 +318,8 @@ curl -s -X POST http://localhost:8081/auth/login \
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. Compiles. |
 | Routing | Stop list and map payload are in the tree. |
-| Fleet | Courier, vehicle, shift, and live GPS are in the tree. The breakdown report is the paste that is next. |
+| Fleet | Courier, vehicle, shift, live GPS, and the breakdown report are in the tree. |
+| AI plan | Paste-in code is next. Scripts already call port 8088. Approving a plan does not move stops or message customers. |
 | Local DB | Compose MySQL on `127.0.0.1:3307`. One schema per service. |
 | Nacos | Off for a normal `docker compose up` (profile `nacos`). `fail-fast` is false. |
 | Gateway `lb://` | Not used while discovery is off. Tests call each service port directly. |
@@ -322,9 +345,10 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-1. Paste the breakdown report onto fleet (`POST /fleet/delays`, clear, list). Scripts already call it. Customers are not notified on this request. RocketMQ and the AI plan come after.
-2. Run `./run-all.sh`. That rebuilds the images and runs the suite, including warehouse, notification, routing, fleet, and the breakdown report.
-3. Gateway JWT still later. `lb://` needs Nacos started with `--profile nacos`.
+1. Paste the delay plan onto ai-agent (`POST /plans`, approve, reject) and rebuild that one service: `docker compose --env-file .env up --build --detach ai-agent-service`.
+2. Run `bash DEE-Go/scripts/test-all.sh`. The stack is already up, so a full `./run-all.sh` is not required for this slice.
+3. A proposed route comes after a manager can approve a plan. That is when stops move and customer messages go out.
+4. Gateway JWT still later. `lb://` needs Nacos started with `--profile nacos`.
 
 ---
 

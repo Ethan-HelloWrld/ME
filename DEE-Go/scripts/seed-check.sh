@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sample data for the live services. Needs user :8081, shipment :8082, tracking :8083, warehouse :8084, fleet :8085, routing :8086, notification :8087.
+# Sample data for the live services. Needs user :8081, shipment :8082, tracking :8083, warehouse :8084, fleet :8085, routing :8086, notification :8087, ai-agent :8088.
 # Usage: bash DEE-Go/scripts/seed-check.sh
 
 set -euo pipefail
@@ -29,6 +29,7 @@ require_up warehouse-service "$WH_URL"
 require_up fleet-service "$FLEET_URL"
 require_up routing-service "$ROUTE_URL"
 require_up notification-service "$NOTIFY_URL"
+require_up ai-agent-service "$AI_URL"
 
 echo "== account =="
 REG=$(curl -s -X POST "$USER_URL/auth/register" \
@@ -220,6 +221,22 @@ sys.exit(0 if body.get("reason") == "BREAKDOWN" and body.get("vehicleStatus") ==
   exit 1
 fi
 echo "PASS breakdown $(printf '%s' "$DELAY" | json_get id) on vehicle $VEHICLE_ID"
+
+INCIDENT_ID=$(printf '%s' "$DELAY" | json_get id)
+PLAN=$(curl -s -X POST "$AI_URL/plans" \
+  -H 'Content-Type: application/json' \
+  -d "{\"incidentId\":$INCIDENT_ID,\"reason\":\"BREAKDOWN\",\"trackingNos\":[\"$T1\",\"$T2\",\"$T3\"]}")
+if ! printf '%s' "$PLAN" | python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+parcels = body.get("rankedParcels") or []
+sys.exit(0 if body.get("status") == "PENDING" and body.get("proposedRouteId") is None and len(parcels) == 3 else 1)
+'; then
+  echo "FAIL delay plan."
+  echo "$PLAN"
+  exit 1
+fi
+echo "PASS delay plan $(printf '%s' "$PLAN" | json_get id) is pending"
 
 echo "== check =="
 echo "-- $T1 candles (expect SORTED) --"
