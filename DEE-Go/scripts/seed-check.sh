@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sample data for the live services. Needs user :8081 through ai-agent :8088, and analytics :8089.
+# Sample data for the live services. Needs user :8081 through analytics :8089, and simulation :8090.
 # Usage: bash DEE-Go/scripts/seed-check.sh
 
 set -euo pipefail
@@ -31,6 +31,7 @@ require_up routing-service "$ROUTE_URL"
 require_up notification-service "$NOTIFY_URL"
 require_up ai-agent-service "$AI_URL"
 require_up analytics-service "$ANALYTICS_URL"
+require_up simulation-service "$SIM_URL"
 
 echo "== account =="
 REG=$(curl -s -X POST "$USER_URL/auth/register" \
@@ -278,6 +279,22 @@ sys.exit(0 if ok else 1)
   exit 1
 fi
 echo "PASS daily report for $TODAY"
+
+SIM=$(curl -s -X POST "$SIM_URL/simulations" \
+  -H 'Content-Type: application/json' \
+  -d '{}')
+if ! printf '%s' "$SIM" | python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+beats = [step.get("beat") for step in (body.get("steps") or [])]
+expected = ["BOOKED", "ARRIVED", "SORTED", "ROUTED", "BREAKDOWN", "PLAN_READY"]
+sys.exit(0 if body.get("status") == "COMPLETED" and body.get("scriptVersion") == "demo-1" and beats == expected else 1)
+'; then
+  echo "FAIL simulation."
+  echo "$SIM"
+  exit 1
+fi
+echo "PASS simulation $(printf '%s' "$SIM" | json_get id) played demo-1"
 
 echo "== check =="
 echo "-- $T1 candles (expect SORTED) --"

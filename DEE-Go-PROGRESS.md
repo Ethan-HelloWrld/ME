@@ -16,6 +16,26 @@ Related docs:
 
 ## Changelog
 
+### 2026-12-08 14:34 (UTC+8) — `analytics-service` daily report
+
+**Status:** The paste is in the tree. Rebuild `analytics-service` before the suite calls `POST /analytics/days`.
+
+**What it does**
+
+- `POST /analytics/days` stores one day's delivery, fleet, and warehouse counts. The same day replaces those three rows.
+- `GET /analytics/days/{day}` reads them back. A day with no report is 404. A negative count is 400.
+- This service does not read the other databases. The caller sends the numbers.
+
+**Verified**
+
+- `mvn -pl analytics-service -am -DskipTests compile` succeeded.
+
+**Scripts**
+
+- `test-analytics.sh` records a day, then replaces it.
+- `seed-check.sh` writes today as 1 delivered parcel, 1 open incident, and 3 warehouse arrivals.
+- Health and `test-all.sh` include analytics on 8089.
+
 ### 2026-12-08 11:07 (UTC+8) — `routing-service` proposed route
 
 **Status:** The paste is in the tree. Rebuild `routing-service` before the suite calls `POST /routes/proposals`.
@@ -350,7 +370,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-08 11:07 UTC+8)
+## Current snapshot (as of 2026-12-08 14:34 UTC+8)
 
 | Item | State |
 |---|---|
@@ -362,7 +382,8 @@ curl -s -X POST http://localhost:8081/auth/login \
 | Fleet | Courier, vehicle, shift, live GPS, and the breakdown report are in the tree. |
 | AI plan | A pending plan, with approve and reject, is in the tree. Approving it does not move stops. |
 | Proposed route | Applying a proposal supersedes the live route and stores a delay message. The paste is in the tree. |
-| Analytics | Paste-in code is next. Scripts already call `POST /analytics/days` on port 8089. |
+| Analytics | One set of daily counts is in the tree. Recording the same day replaces them. |
+| Simulation | Paste-in code is next. Scripts already call `POST /simulations` on port 8090. The run stores the demo beats. It does not book a live parcel. |
 | Local DB | Compose MySQL on `127.0.0.1:3307`. One schema per service. |
 | Nacos | Off for a normal `docker compose up` (profile `nacos`). `fail-fast` is false. |
 | Gateway `lb://` | Not used while discovery is off. Tests call each service port directly. |
@@ -388,9 +409,9 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-1. Paste the daily report onto analytics (`POST /analytics/days`, `GET /analytics/days/{day}`).
-2. Rebuild that one service: `docker compose --env-file .env up --build --detach analytics-service`, then `bash DEE-Go/scripts/test-analytics.sh`.
-3. A simulation run is the slice after the daily report. Gateway JWT still later. `lb://` needs Nacos started with `--profile nacos`.
+1. Paste the demo run onto simulation (`POST /simulations`, `GET /simulations/{id}`).
+2. Rebuild that one service: `docker compose --env-file .env up --build --detach simulation-service`, then `bash DEE-Go/scripts/test-simulation.sh`.
+3. Gateway JWT still later. `lb://` needs Nacos started with `--profile nacos`. Playing those beats against the live services comes after this log exists.
 
 ---
 

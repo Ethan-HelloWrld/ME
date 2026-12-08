@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run every live check, then load the three demo parcels.
-# Needs user :8081 through ai-agent :8088, and analytics :8089.
+# Needs user :8081 through analytics :8089, and simulation :8090.
 # Usage: bash DEE-Go/scripts/test-all.sh
 
 set -euo pipefail
@@ -16,6 +16,7 @@ bash "$DIR/test-delay.sh"
 bash "$DIR/test-plan.sh"
 bash "$DIR/test-proposal.sh"
 bash "$DIR/test-analytics.sh"
+bash "$DIR/test-simulation.sh"
 bash "$DIR/test-notification.sh"
 echo
 echo "== demo parcels =="

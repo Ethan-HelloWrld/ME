@@ -9,6 +9,7 @@ ROUTE_URL="${ROUTE_URL:-http://localhost:8086}"
 NOTIFY_URL="${NOTIFY_URL:-http://localhost:8087}"
 AI_URL="${AI_URL:-http://localhost:8088}"
 ANALYTICS_URL="${ANALYTICS_URL:-http://localhost:8089}"
+SIM_URL="${SIM_URL:-http://localhost:8090}"
 
 json_get() {
   python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"
