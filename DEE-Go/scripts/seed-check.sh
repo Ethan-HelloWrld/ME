@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sample data for the live services. Needs user :8081, shipment :8082, tracking :8083, warehouse :8084, routing :8086, notification :8087.
+# Sample data for the live services. Needs user :8081, shipment :8082, tracking :8083, warehouse :8084, fleet :8085, routing :8086, notification :8087.
 # Usage: bash DEE-Go/scripts/seed-check.sh
 
 set -euo pipefail
@@ -26,6 +26,7 @@ require_up user-service "$USER_URL"
 require_up shipment-service "$SHIP_URL"
 require_up tracking-service "$TRACK_URL"
 require_up warehouse-service "$WH_URL"
+require_up fleet-service "$FLEET_URL"
 require_up routing-service "$ROUTE_URL"
 require_up notification-service "$NOTIFY_URL"
 
@@ -174,6 +175,37 @@ sys.exit(0 if body.get("status") == "PLANNED" and len(stops) == 3 and body.get("
   exit 1
 fi
 echo "PASS route $ROUTE_ID has 3 stops"
+
+echo "== fleet =="
+COURIER=$(curl -s -X POST "$FLEET_URL/fleet/couriers" \
+  -H 'Content-Type: application/json' \
+  -d "{\"userId\":$USER_ID,\"employeeNo\":\"C-DEMO\",\"phone\":\"555-0142\"}")
+VEHICLE=$(curl -s -X POST "$FLEET_URL/fleet/vehicles" \
+  -H 'Content-Type: application/json' \
+  -d '{"plateNo":"DEE-100","capacity":20}')
+if ! printf '%s' "$COURIER" | python3 -c 'import json,sys; json.load(sys.stdin)["id"]' >/dev/null 2>&1 \
+  || ! printf '%s' "$VEHICLE" | python3 -c 'import json,sys; json.load(sys.stdin)["id"]' >/dev/null 2>&1; then
+  echo "FAIL open courier or vehicle."
+  echo "$COURIER"
+  echo "$VEHICLE"
+  exit 1
+fi
+COURIER_ID=$(printf '%s' "$COURIER" | json_get id)
+VEHICLE_ID=$(printf '%s' "$VEHICLE" | json_get id)
+SHIFT=$(curl -s -X POST "$FLEET_URL/fleet/shifts" \
+  -H 'Content-Type: application/json' \
+  -d "{\"courierId\":$COURIER_ID,\"vehicleId\":$VEHICLE_ID}")
+LOC=$(curl -s -X POST "$FLEET_URL/fleet/couriers/$COURIER_ID/location" \
+  -H 'Content-Type: application/json' \
+  -d '{"lng":121.4837,"lat":31.2384}')
+if ! printf '%s' "$SHIFT" | python3 -c 'import json,sys; json.load(sys.stdin)["id"]' >/dev/null 2>&1 \
+  || ! printf '%s' "$LOC" | python3 -c 'import json,sys; print(json.load(sys.stdin)["lat"])' >/dev/null 2>&1; then
+  echo "FAIL start shift or save location."
+  echo "$SHIFT"
+  echo "$LOC"
+  exit 1
+fi
+echo "PASS courier $COURIER_ID is on a shift at $(printf '%s' "$LOC" | json_get lat),$(printf '%s' "$LOC" | json_get lng)"
 
 echo "== check =="
 echo "-- $T1 candles (expect SORTED) --"

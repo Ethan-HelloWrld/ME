@@ -16,6 +16,27 @@ Related docs:
 
 ## Changelog
 
+### 2026-12-08 09:21 (UTC+8) — `routing-service` stop list and map payload
+
+**Status:** The paste is in the tree. Live suite still has not been run since warehouse, notification, and routing were added.
+
+**What it does**
+
+- `POST /routes` saves a `PLANNED` route for a courier and a date. Stops are numbered from 1. The first ETA is 09:00, then every next stop is 30 minutes later.
+- An empty stop list is 400. The same tracking number twice is 400.
+- `GET /routes/{id}/map` returns a polyline and one point per stop. The line starts at the warehouse (`121.4737, 31.2304`) and steps east and north. That is a stand-in until a maps API supplies the road shape.
+- `proposed_route` is still unused. That table is for a manager-approved reroute.
+
+**Verified**
+
+- `mvn -pl routing-service -am -DskipTests compile` succeeded.
+
+**Scripts**
+
+- `test-routing.sh` sorts one parcel, plans a route, and checks the map payload.
+- `seed-check.sh` plans courier 7 across the three demo parcels.
+- Health and `test-all.sh` include routing on 8086.
+
 ### 2026-12-08 09:00 (UTC+8) — `notification-service` message per scan
 
 **Status:** Code is in and compiles. The live suite has not been run again since warehouse and notification were added. `./run-all.sh` rebuilds the images and then runs the checks.
@@ -244,7 +265,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-08 09:00 UTC+8)
+## Current snapshot (as of 2026-12-08 09:21 UTC+8)
 
 | Item | State |
 |---|---|
@@ -252,7 +273,8 @@ curl -s -X POST http://localhost:8081/auth/login \
 | Runnable & tested live | user auth, shipment create/get, tracking scans that update shipment status. Suite passed 2026-12-07, before warehouse and notification. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. Compiles. |
-| Routing | Paste-in code is next. Scripts already call port 8086. |
+| Routing | Stop list and map payload are in the tree. |
+| Fleet | Paste-in code is next. Scripts already call port 8085. Redis is published on `127.0.0.1:6379`. |
 | Local DB | Compose MySQL on `127.0.0.1:3307`. One schema per service. |
 | Nacos | Off for a normal `docker compose up` (profile `nacos`). `fail-fast` is false. |
 | Gateway `lb://` | Not used while discovery is off. Tests call each service port directly. |
@@ -278,9 +300,9 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-1. Paste the routing service (stop list, ETAs, map payload) and start it on 8086.
-2. Run `./run-all.sh`. That rebuilds warehouse, notification, and routing, then runs the suite.
-3. Fleet GPS after the map payload is live.
+1. Paste the fleet service (courier, vehicle, shift, live position) and start it on 8085.
+2. Run `./run-all.sh`. That rebuilds the images and runs the suite, including warehouse, notification, routing, and fleet.
+3. A breakdown report comes after a courier can be out on a shift.
 4. Gateway JWT still later. `lb://` needs Nacos started with `--profile nacos`.
 
 ---

@@ -4,6 +4,7 @@ USER_URL="${USER_URL:-http://localhost:8081}"
 SHIP_URL="${SHIP_URL:-http://localhost:8082}"
 TRACK_URL="${TRACK_URL:-http://localhost:8083}"
 WH_URL="${WH_URL:-http://localhost:8084}"
+FLEET_URL="${FLEET_URL:-http://localhost:8085}"
 ROUTE_URL="${ROUTE_URL:-http://localhost:8086}"
 NOTIFY_URL="${NOTIFY_URL:-http://localhost:8087}"
 
