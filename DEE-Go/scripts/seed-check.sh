@@ -207,6 +207,20 @@ if ! printf '%s' "$SHIFT" | python3 -c 'import json,sys; json.load(sys.stdin)["i
 fi
 echo "PASS courier $COURIER_ID is on a shift at $(printf '%s' "$LOC" | json_get lat),$(printf '%s' "$LOC" | json_get lng)"
 
+DELAY=$(curl -s -X POST "$FLEET_URL/fleet/delays" \
+  -H 'Content-Type: application/json' \
+  -d "{\"courierId\":$COURIER_ID,\"reason\":\"BREAKDOWN\",\"detail\":\"flat tire on the demo van\"}")
+if ! printf '%s' "$DELAY" | python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+sys.exit(0 if body.get("reason") == "BREAKDOWN" and body.get("vehicleStatus") == "BROKEN" and body.get("clearedAt") is None else 1)
+'; then
+  echo "FAIL breakdown report."
+  echo "$DELAY"
+  exit 1
+fi
+echo "PASS breakdown $(printf '%s' "$DELAY" | json_get id) on vehicle $VEHICLE_ID"
+
 echo "== check =="
 echo "-- $T1 candles (expect SORTED) --"
 curl -s "$SHIP_URL/shipments/$T1"; echo

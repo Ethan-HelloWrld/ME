@@ -3,18 +3,22 @@ package com.deego.fleet_service.controller;
 import com.deego.fleet_service.dto.CourierResponse;
 import com.deego.fleet_service.dto.CreateCourierRequest;
 import com.deego.fleet_service.dto.CreateVehicleRequest;
+import com.deego.fleet_service.dto.DelayResponse;
 import com.deego.fleet_service.dto.LocationRequest;
 import com.deego.fleet_service.dto.LocationResponse;
+import com.deego.fleet_service.dto.ReportDelayRequest;
 import com.deego.fleet_service.dto.ShiftResponse;
 import com.deego.fleet_service.dto.StartShiftRequest;
 import com.deego.fleet_service.dto.VehicleResponse;
 import com.deego.fleet_service.service.FleetService;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -50,5 +54,25 @@ public class FleetController {
     @GetMapping("/couriers/{id}/location")
     public LocationResponse location(@PathVariable Long id) {
         return fleetService.location(id);
+    }
+
+    @PostMapping("/delays")
+    public DelayResponse reportDelay(@Valid @RequestBody ReportDelayRequest request) {
+        return fleetService.reportDelay(request);
+    }
+
+    @GetMapping("/delays/{id}")
+    public DelayResponse delay(@PathVariable Long id) {
+        return fleetService.delay(id);
+    }
+
+    @GetMapping("/delays")
+    public List<DelayResponse> delays(@RequestParam Long vehicleId) {
+        return fleetService.delaysForVehicle(vehicleId);
+    }
+
+    @PostMapping("/delays/{id}/clear")
+    public DelayResponse clearDelay(@PathVariable Long id) {
+        return fleetService.clearDelay(id);
     }
 }

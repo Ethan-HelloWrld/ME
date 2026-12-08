@@ -12,6 +12,7 @@ bash "$DIR/test-shipment-tracking.sh"
 bash "$DIR/test-warehouse.sh"
 bash "$DIR/test-routing.sh"
 bash "$DIR/test-fleet.sh"
+bash "$DIR/test-delay.sh"
 bash "$DIR/test-notification.sh"
 echo
 echo "== demo parcels =="

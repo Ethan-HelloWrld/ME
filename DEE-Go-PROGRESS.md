@@ -16,6 +16,28 @@ Related docs:
 
 ## Changelog
 
+### 2026-12-08 09:51 (UTC+8) — `fleet-service` courier, vehicle, shift, live position
+
+**Status:** The paste is in the tree. Live suite still has not been run since warehouse, notification, routing, and fleet were added.
+
+**What it does**
+
+- `POST /fleet/couriers` and `POST /fleet/vehicles` create the row. The same user or the same plate returns the existing row, so the demo seed can run again.
+- `POST /fleet/shifts` opens an `ACTIVE` shift and marks the vehicle `IN_USE`. A second shift on a different vehicle is 409. The same courier and vehicle returns the shift that is already open.
+- `POST /fleet/couriers/{id}/location` writes Redis key `fleet:courier:{id}:location`. A position before a shift is 400.
+- `GET /fleet/couriers/{id}/location` reads that key back.
+- Redis is published on `127.0.0.1:6379` so a host `mvn spring-boot:run` can reach it. Compose still sets `SPRING_DATA_REDIS_HOST=redis`.
+
+**Verified**
+
+- `mvn -pl fleet-service -am -DskipTests compile` succeeded.
+
+**Scripts**
+
+- `test-fleet.sh` covers the repeat courier, the position, and the second-shift rejection.
+- `seed-check.sh` puts courier `C-DEMO` in vehicle `DEE-100` and stores a position.
+- Health and `test-all.sh` include fleet on 8085.
+
 ### 2026-12-08 09:21 (UTC+8) — `routing-service` stop list and map payload
 
 **Status:** The paste is in the tree. Live suite still has not been run since warehouse, notification, and routing were added.
@@ -265,7 +287,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-08 09:21 UTC+8)
+## Current snapshot (as of 2026-12-08 09:51 UTC+8)
 
 | Item | State |
 |---|---|
@@ -274,7 +296,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. Compiles. |
 | Routing | Stop list and map payload are in the tree. |
-| Fleet | Paste-in code is next. Scripts already call port 8085. Redis is published on `127.0.0.1:6379`. |
+| Fleet | Courier, vehicle, shift, and live GPS are in the tree. The breakdown report is the paste that is next. |
 | Local DB | Compose MySQL on `127.0.0.1:3307`. One schema per service. |
 | Nacos | Off for a normal `docker compose up` (profile `nacos`). `fail-fast` is false. |
 | Gateway `lb://` | Not used while discovery is off. Tests call each service port directly. |
@@ -300,10 +322,9 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-1. Paste the fleet service (courier, vehicle, shift, live position) and start it on 8085.
-2. Run `./run-all.sh`. That rebuilds the images and runs the suite, including warehouse, notification, routing, and fleet.
-3. A breakdown report comes after a courier can be out on a shift.
-4. Gateway JWT still later. `lb://` needs Nacos started with `--profile nacos`.
+1. Paste the breakdown report onto fleet (`POST /fleet/delays`, clear, list). Scripts already call it. Customers are not notified on this request. RocketMQ and the AI plan come after.
+2. Run `./run-all.sh`. That rebuilds the images and runs the suite, including warehouse, notification, routing, fleet, and the breakdown report.
+3. Gateway JWT still later. `lb://` needs Nacos started with `--profile nacos`.
 
 ---
 

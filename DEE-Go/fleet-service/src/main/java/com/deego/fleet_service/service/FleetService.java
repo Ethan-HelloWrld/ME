@@ -2,23 +2,28 @@ package com.deego.fleet_service.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.deego.fleet_service.domain.Courier;
+import com.deego.fleet_service.domain.DelayIncident;
 import com.deego.fleet_service.domain.Shift;
 import com.deego.fleet_service.domain.Vehicle;
 import com.deego.fleet_service.dto.CourierResponse;
 import com.deego.fleet_service.dto.CreateCourierRequest;
 import com.deego.fleet_service.dto.CreateVehicleRequest;
+import com.deego.fleet_service.dto.DelayResponse;
 import com.deego.fleet_service.dto.LocationRequest;
 import com.deego.fleet_service.dto.LocationResponse;
+import com.deego.fleet_service.dto.ReportDelayRequest;
 import com.deego.fleet_service.dto.ShiftResponse;
 import com.deego.fleet_service.dto.StartShiftRequest;
 import com.deego.fleet_service.dto.VehicleResponse;
 import com.deego.fleet_service.mapper.CourierMapper;
+import com.deego.fleet_service.mapper.DelayIncidentMapper;
 import com.deego.fleet_service.mapper.ShiftMapper;
 import com.deego.fleet_service.mapper.VehicleMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -28,20 +33,25 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class FleetService {
 
+    private static final Set<String> REASONS = Set.of("BREAKDOWN", "TRAFFIC", "OTHER");
+
     private final CourierMapper courierMapper;
     private final VehicleMapper vehicleMapper;
     private final ShiftMapper shiftMapper;
+    private final DelayIncidentMapper delayIncidentMapper;
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
 
     public FleetService(CourierMapper courierMapper,
             VehicleMapper vehicleMapper,
             ShiftMapper shiftMapper,
+            DelayIncidentMapper delayIncidentMapper,
             StringRedisTemplate redis,
             ObjectMapper objectMapper) {
         this.courierMapper = courierMapper;
         this.vehicleMapper = vehicleMapper;
         this.shiftMapper = shiftMapper;
+        this.delayIncidentMapper = delayIncidentMapper;
         this.redis = redis;
         this.objectMapper = objectMapper;
     }
@@ -148,6 +158,114 @@ public class FleetService {
         } catch (Exception ex) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Stored position is unreadable");
         }
+    }
+
+    @Transactional
+    public DelayResponse reportDelay(ReportDelayRequest request) {
+        String reason = request.getReason().trim().toUpperCase();
+        if (!REASONS.contains(reason)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Reason must be BREAKDOWN, TRAFFIC, or OTHER");
+        }
+        String detail = request.getDetail() == null ? null : request.getDetail().trim();
+        if (detail != null && detail.length() > 512) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Detail is too long");
+        }
+        if (detail != null && detail.isEmpty()) {
+            detail = null;
+        }
+        Courier courier = courierMapper.selectById(request.getCourierId());
+        if (courier == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown courier");
+        }
+        Shift shift = activeShift(courier.getId());
+        if (shift == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Courier is not on a shift");
+        }
+        DelayIncident open = openIncident(shift.getId());
+        if (open != null) {
+            return toDelay(open);
+        }
+        DelayIncident incident = new DelayIncident();
+        incident.setShiftId(shift.getId());
+        incident.setVehicleId(shift.getVehicleId());
+        incident.setReason(reason);
+        incident.setDetail(detail);
+        incident.setStartedAt(LocalDateTime.now());
+        delayIncidentMapper.insert(incident);
+        if ("BREAKDOWN".equals(reason)) {
+            Vehicle vehicle = vehicleMapper.selectById(shift.getVehicleId());
+            vehicle.setStatus("BROKEN");
+            vehicleMapper.updateById(vehicle);
+        }
+        return toDelay(incident);
+    }
+
+    public DelayResponse delay(Long id) {
+        DelayIncident incident = delayIncidentMapper.selectById(id);
+        if (incident == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown delay");
+        }
+        return toDelay(incident);
+    }
+
+    public List<DelayResponse> delaysForVehicle(Long vehicleId) {
+        if (vehicleMapper.selectById(vehicleId) == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown vehicle");
+        }
+        return delayIncidentMapper.selectList(
+                new LambdaQueryWrapper<DelayIncident>()
+                        .eq(DelayIncident::getVehicleId, vehicleId)
+                        .orderByDesc(DelayIncident::getId))
+                .stream()
+                .map(this::toDelay)
+                .toList();
+    }
+
+    @Transactional
+    public DelayResponse clearDelay(Long id) {
+        DelayIncident incident = delayIncidentMapper.selectById(id);
+        if (incident == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown delay");
+        }
+        if (incident.getClearedAt() != null) {
+            return toDelay(incident);
+        }
+        incident.setClearedAt(LocalDateTime.now());
+        delayIncidentMapper.updateById(incident);
+        Vehicle vehicle = vehicleMapper.selectById(incident.getVehicleId());
+        if (vehicle != null && "BROKEN".equals(vehicle.getStatus())) {
+            Shift shift = shiftMapper.selectById(incident.getShiftId());
+            boolean stillOut = shift != null && "ACTIVE".equals(shift.getStatus());
+            vehicle.setStatus(stillOut ? "IN_USE" : "AVAILABLE");
+            vehicleMapper.updateById(vehicle);
+        }
+        return toDelay(incident);
+    }
+
+    private DelayIncident openIncident(Long shiftId) {
+        List<DelayIncident> rows = delayIncidentMapper.selectList(
+                new LambdaQueryWrapper<DelayIncident>()
+                        .eq(DelayIncident::getShiftId, shiftId)
+                        .isNull(DelayIncident::getClearedAt)
+                        .orderByDesc(DelayIncident::getId)
+                        .last("LIMIT 1"));
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    private DelayResponse toDelay(DelayIncident incident) {
+        Vehicle vehicle = vehicleMapper.selectById(incident.getVehicleId());
+        Shift shift = shiftMapper.selectById(incident.getShiftId());
+        DelayResponse response = new DelayResponse();
+        response.setId(incident.getId());
+        response.setShiftId(incident.getShiftId());
+        response.setCourierId(shift == null ? null : shift.getCourierId());
+        response.setVehicleId(incident.getVehicleId());
+        response.setReason(incident.getReason());
+        response.setDetail(incident.getDetail());
+        response.setStartedAt(incident.getStartedAt());
+        response.setClearedAt(incident.getClearedAt());
+        response.setVehicleStatus(vehicle == null ? null : vehicle.getStatus());
+        return response;
     }
 
     private Shift activeShift(Long courierId) {

@@ -14,14 +14,17 @@ json_get() {
 
 http() {
   local method="$1" url="$2" body="${3:-}"
-  local tmp
+  local tmp status=0
   tmp="$(mktemp)"
+  HTTP_CODE="000"
+  HTTP_BODY=""
   if [ -n "$body" ]; then
     HTTP_CODE="$(curl -sS --max-time 10 -o "$tmp" -w '%{http_code}' -X "$method" "$url" \
-      -H 'Content-Type: application/json' -d "$body")" || return 1
+      -H 'Content-Type: application/json' -d "$body")" || status=$?
   else
-    HTTP_CODE="$(curl -sS --max-time 10 -o "$tmp" -w '%{http_code}' -X "$method" "$url")" || return 1
+    HTTP_CODE="$(curl -sS --max-time 10 -o "$tmp" -w '%{http_code}' -X "$method" "$url")" || status=$?
   fi
-  HTTP_BODY="$(cat "$tmp")"
+  HTTP_BODY="$(cat "$tmp" 2>/dev/null || true)"
   rm -f "$tmp"
+  return "$status"
 }
