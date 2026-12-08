@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sample data for the live services. Needs user :8081, shipment :8082, tracking :8083.
+# Sample data for the live services. Needs user :8081, shipment :8082, tracking :8083, warehouse :8084.
 # Usage: bash DEE-Go/scripts/seed-check.sh
 
 set -euo pipefail
@@ -25,6 +25,7 @@ echo "== health =="
 require_up user-service "$USER_URL"
 require_up shipment-service "$SHIP_URL"
 require_up tracking-service "$TRACK_URL"
+require_up warehouse-service "$WH_URL"
 
 echo "== account =="
 REG=$(curl -s -X POST "$USER_URL/auth/register" \
@@ -51,6 +52,24 @@ fi
 ORG_ID=$(printf '%s' "$REG" | json_get organizationId)
 USER_ID=$(printf '%s' "$REG" | json_get userId)
 echo "organizationId=$ORG_ID userId=$USER_ID"
+
+echo "== warehouse =="
+WH=$(curl -s -X POST "$WH_URL/warehouse" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "code": "WH-1",
+    "name": "DEE-Go Central",
+    "address": "12 Warehouse Rd",
+    "lat": 31.2304,
+    "lng": 121.4737
+  }')
+if ! printf '%s' "$WH" | python3 -c 'import json,sys; json.load(sys.stdin)["id"]' >/dev/null 2>&1; then
+  echo "FAIL open warehouse. Response:"
+  echo "$WH"
+  exit 1
+fi
+WH_ID=$(printf '%s' "$WH" | json_get id)
+echo "warehouseId=$WH_ID"
 
 create_shipment() {
   local sender_name="$1" sender_address="$2" recipient_name="$3" recipient_phone="$4"
@@ -80,6 +99,20 @@ scan() {
     -d "{\"trackingNo\":\"$tracking\",\"eventType\":\"$event\",\"actorType\":\"$actor\",\"actorId\":1}"
 }
 
+arrive() {
+  local tracking="$1"
+  curl -s -o /dev/null -w "%{http_code}" -X POST "$WH_URL/warehouse/arrivals" \
+    -H 'Content-Type: application/json' \
+    -d "{\"trackingNo\":\"$tracking\",\"warehouseId\":$WH_ID}"
+}
+
+sort_parcel() {
+  local tracking="$1" route="$2"
+  curl -s -o /dev/null -w "%{http_code}" -X POST "$WH_URL/warehouse/sorts" \
+    -H 'Content-Type: application/json' \
+    -d "{\"trackingNo\":\"$tracking\",\"warehouseId\":$WH_ID,\"routeCode\":\"$route\",\"waveCode\":\"AM\"}"
+}
+
 echo "== shipments =="
 S1=$(create_shipment "Ada Candles Co" "12 Warehouse Rd" "Ben Buyer" "555-0199" "88 Market St" 2.5 "Box of candles, keep upright" "ORD-1001")
 S2=$(create_shipment "Ada Candles Co" "12 Warehouse Rd" "Chen Li" "555-0144" "4 River Lane" 1.2 "Paperback books" "ORD-1002")
@@ -93,9 +126,9 @@ echo "books    $T2"
 echo "tea      $T3"
 
 echo "== scans =="
-echo "candles BOOKED $(scan "$T1" BOOKED CUSTOMER) ARRIVED $(scan "$T1" ARRIVED WAREHOUSE) SORTED $(scan "$T1" SORTED WAREHOUSE)"
-echo "books   BOOKED $(scan "$T2" BOOKED CUSTOMER) ARRIVED $(scan "$T2" ARRIVED WAREHOUSE) OUT_FOR_DELIVERY $(scan "$T2" OUT_FOR_DELIVERY COURIER)"
-echo "tea     BOOKED $(scan "$T3" BOOKED CUSTOMER) ARRIVED $(scan "$T3" ARRIVED WAREHOUSE) OUT_FOR_DELIVERY $(scan "$T3" OUT_FOR_DELIVERY COURIER) DELIVERED $(scan "$T3" DELIVERED COURIER)"
+echo "candles BOOKED $(scan "$T1" BOOKED CUSTOMER) ARRIVED $(arrive "$T1") SORTED $(sort_parcel "$T1" R-EAST)"
+echo "books   BOOKED $(scan "$T2" BOOKED CUSTOMER) ARRIVED $(arrive "$T2") OUT_FOR_DELIVERY $(scan "$T2" OUT_FOR_DELIVERY COURIER)"
+echo "tea     BOOKED $(scan "$T3" BOOKED CUSTOMER) ARRIVED $(arrive "$T3") OUT_FOR_DELIVERY $(scan "$T3" OUT_FOR_DELIVERY COURIER) DELIVERED $(scan "$T3" DELIVERED COURIER)"
 
 echo "== check =="
 echo "-- $T1 candles (expect SORTED) --"

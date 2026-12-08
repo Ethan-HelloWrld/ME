@@ -16,6 +16,31 @@ Related docs:
 
 ## Changelog
 
+### 2026-12-08 08:46 (UTC+8) — `warehouse-service` arrive and sort
+
+**Status:** Code is in and compiles. The live suite has not been run again since these endpoints were added. `./run-all.sh` rebuilds the image and then runs the checks.
+
+**What it does**
+
+- `POST /warehouse` creates the building. The same `code` returns the existing row, so the scripts can seed `WH-1` every run. There is no Flyway seed.
+- `POST /warehouse/arrivals` writes a `dock_scan` and asks tracking to record `ARRIVED`. The shipment becomes `AT_WAREHOUSE`.
+- `POST /warehouse/sorts` writes a `sort_assignment` and asks tracking to record `SORTED`. The shipment becomes `SORTED`. Sorting before arrival is 400. Sorting the same parcel twice is 409.
+- `GET /warehouse/parcels/{trackingNo}` and `GET /warehouse/backlog`.
+- Package stays `com.deego.warehouse_service`, which is what the existing main class scans.
+- Tracking is called at `TRACKING_SERVICE_URL` (Compose: `http://tracking-service:8083`). Discovery is still off.
+
+**Scripts**
+
+- `test-warehouse.sh` creates a warehouse, then checks arrive, backlog, sort, and the second-sort rejection.
+- `test-health.sh` and `test-all.sh` include warehouse on 8084.
+- `seed-check.sh` opens `WH-1`. Candles are arrived and sorted through the warehouse. Books and tea are arrived there, then the courier scans stay on tracking.
+- `./run-all.sh` builds, starts the stack without waiting on Nacos, and runs `test-all.sh`.
+- `*.sh` under `DEE-Go/scripts/` is gitignored. `run-all.sh` is tracked.
+
+**Verified**
+
+- `mvn -pl warehouse-service -am -DskipTests compile` succeeded (19 source files).
+
 ### 2026-12-07 22:50 (UTC+8) — Service startup incident closed
 
 **Status:** Resolved. `./scripts/test-all.sh` printed `ALL CHECKS PASSED`.
@@ -195,16 +220,16 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-03 19:57 UTC+8)
+## Current snapshot (as of 2026-12-08 08:46 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested | **`user-service` auth** |
-| Local DB | Homebrew MySQL · `user_db` with schema |
-| Nacos / Docker infra | Deferred (network + Boot 4 / Alibaba mismatch) |
-| Gateway `lb://` | Not verified end-to-end yet |
-| Shipment booking | Not started |
+| Runnable & tested live | user auth, shipment create/get, tracking scans that update shipment status. Suite passed 2026-12-07. |
+| Warehouse | Arrive and sort code compiles. Live check is the next `./run-all.sh`. |
+| Local DB | Compose MySQL on `127.0.0.1:3307`. One schema per service. |
+| Nacos | Off for a normal `docker compose up` (profile `nacos`). `fail-fast` is false. |
+| Gateway `lb://` | Not used while discovery is off. Tests call 8081–8084 directly. |
 | Frontends wired to APIs | Not started |
 
 ### Suggested ports (local)
@@ -227,10 +252,10 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-1. Build + run user-service on the new stack; start Nacos (or use `NACOS_ENABLED=false`)  
-2. Start **`shipment-service`**: create shipment, tracking number, get-by-tracking  
-3. Later: align Spring Boot / Cloud / Alibaba versions **or** keep Boot 4 and add Nacos when a matching BOM exists  
-4. Gateway JWT validation + routes once more than one service is live  
+1. Run `./run-all.sh` and confirm `test-warehouse.sh` passes against the rebuilt image.
+2. **`notification-service`**: a message when a scan is stored.
+3. Then routing and the map.
+4. Gateway JWT still later. `lb://` needs Nacos started with `--profile nacos`.
 
 ---
 

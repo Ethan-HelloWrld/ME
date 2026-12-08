@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fail if user, shipment, or tracking is not up.
+# Fail if user, shipment, tracking, or warehouse is not up.
 # Usage: bash DEE-Go/scripts/test-health.sh
 
 set -euo pipefail
@@ -26,3 +26,4 @@ check() {
 check user-service "$USER_URL"
 check shipment-service "$SHIP_URL"
 check tracking-service "$TRACK_URL"
+check warehouse-service "$WH_URL"

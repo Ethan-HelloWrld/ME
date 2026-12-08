@@ -18,10 +18,14 @@ if ! docker info > /dev/null 2>&1; then
     exit 1
 fi
 
-if ! docker compose --env-file .env up --build --detach --wait --wait-timeout 360; then
+# Nacos stays off unless you pass --profile nacos. The checks talk to each
+# service port directly, and they wait until user, shipment, tracking, and
+# warehouse answer. --wait is not used: the other services can still be
+# starting after those four are ready.
+if ! docker compose --env-file .env up --build --detach; then
     echo "Startup failed. Inspect the services with: docker compose --env-file .env logs" >&2
     exit 1
 fi
 
-echo "All services are healthy. API gateway: http://localhost:8080"
-echo "Stop the stack with: docker compose --env-file .env down"
+echo "Stack is starting. Running the live checks."
+bash DEE-Go/scripts/test-all.sh

@@ -1,0 +1,207 @@
+package com.deego.warehouse_service.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.deego.warehouse_service.client.TrackingClient;
+import com.deego.warehouse_service.domain.DockScan;
+import com.deego.warehouse_service.domain.SortAssignment;
+import com.deego.warehouse_service.domain.Warehouse;
+import com.deego.warehouse_service.dto.ArriveRequest;
+import com.deego.warehouse_service.dto.ArriveResponse;
+import com.deego.warehouse_service.dto.BacklogResponse;
+import com.deego.warehouse_service.dto.OpenWarehouseRequest;
+import com.deego.warehouse_service.dto.ParcelResponse;
+import com.deego.warehouse_service.dto.SortRequest;
+import com.deego.warehouse_service.dto.SortResponse;
+import com.deego.warehouse_service.dto.WarehouseResponse;
+import com.deego.warehouse_service.mapper.DockScanMapper;
+import com.deego.warehouse_service.mapper.SortAssignmentMapper;
+import com.deego.warehouse_service.mapper.WarehouseMapper;
+import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class WarehouseService {
+
+    private final WarehouseMapper warehouseMapper;
+    private final DockScanMapper dockScanMapper;
+    private final SortAssignmentMapper sortAssignmentMapper;
+    private final TrackingClient trackingClient;
+
+    public WarehouseService(WarehouseMapper warehouseMapper,
+            DockScanMapper dockScanMapper,
+            SortAssignmentMapper sortAssignmentMapper,
+            TrackingClient trackingClient) {
+        this.warehouseMapper = warehouseMapper;
+        this.dockScanMapper = dockScanMapper;
+        this.sortAssignmentMapper = sortAssignmentMapper;
+        this.trackingClient = trackingClient;
+    }
+
+    @Transactional
+    public WarehouseResponse open(OpenWarehouseRequest request) {
+        String code = request.getCode().trim();
+        Warehouse existing = warehouseMapper.selectOne(
+                new LambdaQueryWrapper<Warehouse>().eq(Warehouse::getCode, code));
+        if (existing != null) {
+            return toResponse(existing);
+        }
+        Warehouse warehouse = new Warehouse();
+        warehouse.setCode(code);
+        warehouse.setName(request.getName().trim());
+        warehouse.setAddress(request.getAddress().trim());
+        warehouse.setLat(request.getLat());
+        warehouse.setLng(request.getLng());
+        warehouseMapper.insert(warehouse);
+        return toResponse(warehouse);
+    }
+
+    @Transactional
+    public ArriveResponse arrive(ArriveRequest request) {
+        Warehouse warehouse = requireWarehouse(request.getWarehouseId());
+        String trackingNo = request.getTrackingNo().trim();
+
+        DockScan scan = new DockScan();
+        scan.setWarehouseId(warehouse.getId());
+        scan.setTrackingNo(trackingNo);
+        scan.setScannedAt(LocalDateTime.now());
+        dockScanMapper.insert(scan);
+
+        trackingClient.record(Map.of(
+                "trackingNo", trackingNo,
+                "eventType", "ARRIVED",
+                "actorType", "WAREHOUSE",
+                "actorId", warehouse.getId()));
+
+        ArriveResponse response = new ArriveResponse();
+        response.setScanId(scan.getId());
+        response.setWarehouseId(warehouse.getId());
+        response.setTrackingNo(trackingNo);
+        response.setScannedAt(scan.getScannedAt());
+        return response;
+    }
+
+    @Transactional
+    public SortResponse sort(SortRequest request) {
+        Warehouse warehouse = requireWarehouse(request.getWarehouseId());
+        String trackingNo = request.getTrackingNo().trim();
+        if (latestScan(trackingNo) == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Parcel has not arrived");
+        }
+
+        SortAssignment assignment = new SortAssignment();
+        assignment.setWarehouseId(warehouse.getId());
+        assignment.setTrackingNo(trackingNo);
+        assignment.setRouteCode(request.getRouteCode().trim());
+        assignment.setWaveCode(request.getWaveCode());
+        assignment.setSortedAt(LocalDateTime.now());
+        try {
+            sortAssignmentMapper.insert(assignment);
+        } catch (DuplicateKeyException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Parcel is already sorted");
+        }
+
+        trackingClient.record(Map.of(
+                "trackingNo", trackingNo,
+                "eventType", "SORTED",
+                "actorType", "WAREHOUSE",
+                "actorId", warehouse.getId()));
+
+        SortResponse response = new SortResponse();
+        response.setAssignmentId(assignment.getId());
+        response.setWarehouseId(warehouse.getId());
+        response.setTrackingNo(trackingNo);
+        response.setRouteCode(assignment.getRouteCode());
+        response.setWaveCode(assignment.getWaveCode());
+        response.setSortedAt(assignment.getSortedAt());
+        return response;
+    }
+
+    public ParcelResponse parcel(String trackingNo) {
+        DockScan scan = latestScan(trackingNo);
+        if (scan == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Parcel has not arrived");
+        }
+        SortAssignment assignment = sortAssignmentMapper.selectOne(
+                new LambdaQueryWrapper<SortAssignment>().eq(SortAssignment::getTrackingNo, trackingNo));
+        ParcelResponse response = new ParcelResponse();
+        response.setTrackingNo(trackingNo);
+        response.setArrived(true);
+        if (assignment != null) {
+            response.setRouteCode(assignment.getRouteCode());
+            response.setWaveCode(assignment.getWaveCode());
+        }
+        return response;
+    }
+
+    public BacklogResponse backlog(Long warehouseId) {
+        Warehouse warehouse = requireWarehouse(warehouseId);
+        List<DockScan> scans = dockScanMapper.selectList(
+                new LambdaQueryWrapper<DockScan>().eq(DockScan::getWarehouseId, warehouse.getId()));
+        List<SortAssignment> sorts = sortAssignmentMapper.selectList(
+                new LambdaQueryWrapper<SortAssignment>().eq(SortAssignment::getWarehouseId, warehouse.getId()));
+
+        Set<String> arrived = new HashSet<>();
+        for (DockScan scan : scans) {
+            arrived.add(scan.getTrackingNo());
+        }
+        Set<String> sorted = new HashSet<>();
+        for (SortAssignment assignment : sorts) {
+            sorted.add(assignment.getTrackingNo());
+        }
+        int waiting = 0;
+        for (String trackingNo : arrived) {
+            if (!sorted.contains(trackingNo)) {
+                waiting++;
+            }
+        }
+
+        BacklogResponse response = new BacklogResponse();
+        response.setWarehouseId(warehouse.getId());
+        response.setArrived(arrived.size());
+        response.setSorted(sorted.size());
+        response.setWaiting(waiting);
+        return response;
+    }
+
+    private DockScan latestScan(String trackingNo) {
+        List<DockScan> scans = dockScanMapper.selectList(
+                new LambdaQueryWrapper<DockScan>()
+                        .eq(DockScan::getTrackingNo, trackingNo)
+                        .orderByDesc(DockScan::getId)
+                        .last("LIMIT 1"));
+        return scans.isEmpty() ? null : scans.get(0);
+    }
+
+    private Warehouse requireWarehouse(Long warehouseId) {
+        if (warehouseId != null) {
+            Warehouse warehouse = warehouseMapper.selectById(warehouseId);
+            if (warehouse == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown warehouse");
+            }
+            return warehouse;
+        }
+        Warehouse warehouse = warehouseMapper.selectOne(
+                new LambdaQueryWrapper<Warehouse>().eq(Warehouse::getCode, "WH-1"));
+        if (warehouse == null) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Warehouse WH-1 is missing");
+        }
+        return warehouse;
+    }
+
+    private WarehouseResponse toResponse(Warehouse warehouse) {
+        WarehouseResponse response = new WarehouseResponse();
+        response.setId(warehouse.getId());
+        response.setCode(warehouse.getCode());
+        response.setName(warehouse.getName());
+        response.setAddress(warehouse.getAddress());
+        return response;
+    }
+}
