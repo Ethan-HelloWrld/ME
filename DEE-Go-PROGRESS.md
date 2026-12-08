@@ -16,6 +16,26 @@ Related docs:
 
 ## Changelog
 
+### 2026-12-08 14:54 (UTC+8) — `simulation-service` demo script
+
+**Status:** The paste is in the tree. Rebuild `simulation-service` before the suite calls `POST /simulations`.
+
+**What it does**
+
+- `POST /simulations` plays `demo-1` and stores six beats: `BOOKED`, `ARRIVED`, `SORTED`, `ROUTED`, `BREAKDOWN`, `PLAN_READY`. The run finishes as `COMPLETED`.
+- An unknown script name is 400. Clicking again starts a new run.
+- The tracking number `DG-SIM-1001` is part of the script. It is not a shipment row.
+
+**Verified**
+
+- `mvn -pl simulation-service -am -DskipTests compile` succeeded.
+
+**Scripts**
+
+- `test-simulation.sh` plays the script and reads it back.
+- `seed-check.sh` plays `demo-1` once per seed run.
+- Health and `test-all.sh` include simulation on 8090.
+
 ### 2026-12-08 14:34 (UTC+8) — `analytics-service` daily report
 
 **Status:** The paste is in the tree. Rebuild `analytics-service` before the suite calls `POST /analytics/days`.
@@ -370,7 +390,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-08 14:34 UTC+8)
+## Current snapshot (as of 2026-12-08 14:54 UTC+8)
 
 | Item | State |
 |---|---|
@@ -383,7 +403,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 | AI plan | A pending plan, with approve and reject, is in the tree. Approving it does not move stops. |
 | Proposed route | Applying a proposal supersedes the live route and stores a delay message. The paste is in the tree. |
 | Analytics | One set of daily counts is in the tree. Recording the same day replaces them. |
-| Simulation | Paste-in code is next. Scripts already call `POST /simulations` on port 8090. The run stores the demo beats. It does not book a live parcel. |
+| Simulation | `POST /simulations` stores the demo beats. The paste is in the tree. A live run that books a real parcel is the paste that is next. |
 | Local DB | Compose MySQL on `127.0.0.1:3307`. One schema per service. |
 | Nacos | Off for a normal `docker compose up` (profile `nacos`). `fail-fast` is false. |
 | Gateway `lb://` | Not used while discovery is off. Tests call each service port directly. |
@@ -409,9 +429,9 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-1. Paste the demo run onto simulation (`POST /simulations`, `GET /simulations/{id}`).
-2. Rebuild that one service: `docker compose --env-file .env up --build --detach simulation-service`, then `bash DEE-Go/scripts/test-simulation.sh`.
-3. Gateway JWT still later. `lb://` needs Nacos started with `--profile nacos`. Playing those beats against the live services comes after this log exists.
+1. Paste the live demo onto simulation (`POST /simulations/live`). The service URLs are already in simulation's properties and in Compose.
+2. Rebuild that one service: `docker compose --env-file .env up --build --detach simulation-service`, then `bash DEE-Go/scripts/test-simulation-live.sh`.
+3. Gateway JWT still later. `lb://` needs Nacos started with `--profile nacos`.
 
 ---
 

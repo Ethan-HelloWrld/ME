@@ -25,6 +25,11 @@ public class SimulationController {
         return simulationService.start(request);
     }
 
+    @PostMapping("/live")
+    public SimulationResponse play() {
+        return simulationService.play();
+    }
+
     @GetMapping("/{id}")
     public SimulationResponse run(@PathVariable Long id) {
         return simulationService.run(id);

@@ -246,6 +246,13 @@ services:
       <<: *db-env
       PORT: 8090
       DB_URL: "jdbc:mysql://mysql:3306/simulation_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+      USER_SERVICE_URL: http://user-service:8081
+      SHIPMENT_SERVICE_URL: http://shipment-service:8082
+      TRACKING_SERVICE_URL: http://tracking-service:8083
+      WAREHOUSE_SERVICE_URL: http://warehouse-service:8084
+      FLEET_SERVICE_URL: http://fleet-service:8085
+      ROUTING_SERVICE_URL: http://routing-service:8086
+      AI_AGENT_SERVICE_URL: http://ai-agent-service:8088
     ports:
       - "127.0.0.1:8090:8090"
 
