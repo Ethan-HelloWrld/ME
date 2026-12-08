@@ -274,6 +274,7 @@ ok = (
     and len(messages) == 2
     and messages[0].get("content") == "Where is parcel " + sys.argv[1] + "?"
     and messages[1].get("role") == "ASSISTANT"
+    and messages[1].get("content") == "Parcel " + sys.argv[1] + " is SORTED."
 )
 sys.exit(0 if ok else 1)
 ' "$T1"; then

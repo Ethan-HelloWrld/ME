@@ -16,6 +16,26 @@ Related docs:
 
 ## Changelog
 
+### 2026-12-08 16:04 (UTC+8) — `ai-agent-service` chat looks up a parcel
+
+**Status:** The code is in the tree. Rebuild `ai-agent-service` before the suite asks where a parcel is.
+
+**What it does**
+
+- `POST /chats`, `POST /chats/{id}/messages`, and `GET /chats/{id}` store a question and a reply. Modes are `ANSWER`, `GUIDE`, and `PREPARE`.
+- `ANSWER` reads a tracking number such as `DG20261208-1234`, calls shipment-service, and replies `Parcel … is CREATED.` A missing parcel is reported in the reply. The chat is still stored if shipment-service does not answer.
+- A question with no tracking number keeps the fixed sentence. `GUIDE` and `PREPARE` stay fixed sentences.
+- `understand()` is the place a later model call will turn any wording into an action the services already expose. Today the only action is the parcel status.
+
+**Verified**
+
+- `mvn -pl ai-agent-service -am -DskipTests compile` succeeded.
+
+**Scripts**
+
+- `test-chat.sh` books a parcel and checks the status, a missing number, and a guide that keeps its fixed reply.
+- `seed-check.sh` asks where the candles parcel is and expects `SORTED`.
+
 ### 2026-12-08 15:35 (UTC+8) — `ai-agent-service` apply an approved plan
 
 **Status:** The paste is in the tree. Rebuild `ai-agent-service` before the suite calls `POST /plans/{id}/apply`.
@@ -426,7 +446,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-08 15:35 UTC+8)
+## Current snapshot (as of 2026-12-08 16:04 UTC+8)
 
 | Item | State |
 |---|---|
@@ -437,7 +457,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 | Routing | Stop list and map payload are in the tree. |
 | Fleet | Courier, vehicle, shift, live GPS, and the breakdown report are in the tree. |
 | AI plan | Approving a plan records the decision. Applying an approved plan replaces the courier's route. The paste is in the tree. |
-| Chat | The tables exist. A stored question with an answer, a guide, or a draft is the paste that is next. |
+| Chat | A question, a guide, and a draft are stored. `ANSWER` returns the status of a named parcel. A later model call will turn any wording into an action. |
 | Proposed route | Applying a proposal supersedes the live route and stores a delay message. The paste is in the tree. |
 | Analytics | One set of daily counts is in the tree. Recording the same day replaces them. |
 | Simulation | `POST /simulations` stores the demo beats. `POST /simulations/live` books a real parcel and leaves a pending plan. Both pastes are in the tree. |
@@ -466,8 +486,8 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-1. Paste the chat bar onto ai-agent (`POST /chats`, `POST /chats/{id}/messages`, `GET /chats/{id}`).
-2. Rebuild that one service: `docker compose --env-file .env up --build --detach ai-agent-service`, then `bash DEE-Go/scripts/test-chat.sh`.
+1. Rebuild ai-agent: `docker compose --env-file .env up --build --detach ai-agent-service`, then `bash DEE-Go/scripts/test-chat.sh`.
+2. A later model call will fill `understand()` so any wording becomes an action the services already expose. Parcel status is the first action.
 3. Gateway JWT still later. `lb://` needs Nacos started with `--profile nacos`.
 
 ---

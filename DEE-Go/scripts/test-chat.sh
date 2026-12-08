@@ -176,3 +176,91 @@ if [ "$HTTP_CODE" != "404" ]; then
   exit 1
 fi
 echo "PASS a turn on an unknown chat is rejected"
+
+STAMP="$(date +%s)"
+http POST "$USER_URL/auth/register" "{
+  \"email\": \"chat.${STAMP}@deego.test\",
+  \"password\": \"secret12\",
+  \"fullName\": \"Chat Shipper\",
+  \"role\": \"CUSTOMER\",
+  \"organizationName\": \"Chat Co ${STAMP}\"
+}"
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL register HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+ORG_ID="$(printf '%s' "$HTTP_BODY" | json_get organizationId)"
+http POST "$SHIP_URL/shipments" "{
+  \"organizationId\": $ORG_ID,
+  \"senderName\": \"Chat Co\",
+  \"senderAddress\": \"12 Warehouse Rd\",
+  \"recipientName\": \"Chat Buyer\",
+  \"recipientPhone\": \"555-0100\",
+  \"recipientAddress\": \"88 Market St\"
+}"
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL create shipment HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+TRACKING="$(printf '%s' "$HTTP_BODY" | json_get trackingNo)"
+
+http POST "$AI_URL/chats" "{
+  \"userId\": 1,
+  \"mode\": \"ANSWER\",
+  \"message\": \"Where is parcel $TRACKING?\"
+}"
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL parcel chat HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+if ! printf '%s' "$HTTP_BODY" | python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+messages = body.get("messages") or []
+sys.exit(0 if messages and messages[-1].get("content") == "Parcel " + sys.argv[1] + " is CREATED." else 1)
+' "$TRACKING"; then
+  echo "FAIL parcel answer $HTTP_BODY"
+  exit 1
+fi
+echo "PASS the chat reports $TRACKING as CREATED"
+
+http POST "$AI_URL/chats" '{
+  "userId": 1,
+  "mode": "ANSWER",
+  "message": "Where is parcel DG20990101-0001?"
+}'
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL missing parcel HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+if ! printf '%s' "$HTTP_BODY" | python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+messages = body.get("messages") or []
+sys.exit(0 if messages and messages[-1].get("content") == "Parcel DG20990101-0001 was not found." else 1)
+'; then
+  echo "FAIL missing parcel answer $HTTP_BODY"
+  exit 1
+fi
+echo "PASS a missing parcel is reported"
+
+http POST "$AI_URL/chats" "{
+  \"userId\": 1,
+  \"mode\": \"GUIDE\",
+  \"message\": \"Where is parcel $TRACKING?\"
+}"
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL guide parcel HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+if ! printf '%s' "$HTTP_BODY" | python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+messages = body.get("messages") or []
+expected = "Do this yourself in the console. You asked: Where is parcel " + sys.argv[1] + "?"
+sys.exit(0 if messages and messages[-1].get("content") == expected else 1)
+' "$TRACKING"; then
+  echo "FAIL guide parcel $HTTP_BODY"
+  exit 1
+fi
+echo "PASS a guide keeps the fixed reply"
