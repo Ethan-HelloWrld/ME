@@ -1,0 +1,243 @@
+package com.deego.ai_agent_service.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.deego.ai_agent_service.domain.ChatMessage;
+import com.deego.ai_agent_service.domain.ChatSession;
+import com.deego.ai_agent_service.dto.ChatMessageResponse;
+import com.deego.ai_agent_service.dto.ChatResponse;
+import com.deego.ai_agent_service.dto.ChatTurnRequest;
+import com.deego.ai_agent_service.dto.StartChatRequest;
+import com.deego.ai_agent_service.mapper.ChatMessageMapper;
+import com.deego.ai_agent_service.mapper.ChatSessionMapper;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class ChatService {
+
+    private static final Set<String> MODES = Set.of("ANSWER", "GUIDE", "PREPARE");
+    private static final Pattern TRACKING_NO = Pattern.compile("DG\\d{8}-\\d{4}");
+
+    private final ChatSessionMapper sessionMapper;
+    private final ChatMessageMapper messageMapper;
+    private final ObjectMapper objectMapper;
+    private final RestClient http;
+    private final String shipmentUrl;
+
+    public ChatService(ChatSessionMapper sessionMapper,
+            ChatMessageMapper messageMapper,
+            ObjectMapper objectMapper,
+            RestClient.Builder restClientBuilder,
+            @Value("${shipment.service-url:http://localhost:8082}") String shipmentUrl) {
+        this.sessionMapper = sessionMapper;
+        this.messageMapper = messageMapper;
+        this.objectMapper = objectMapper;
+        this.http = restClientBuilder.build();
+        this.shipmentUrl = shipmentUrl;
+    }
+
+    @Transactional
+    public ChatResponse start(StartChatRequest request) {
+        ChatSession session = new ChatSession();
+        session.setUserId(request.getUserId());
+        session.setOrgId(request.getOrganizationId());
+        session.setCreatedAt(LocalDateTime.now());
+        sessionMapper.insert(session);
+        append(session.getId(), mode(request.getMode()), text(request.getMessage()));
+        return toResponse(session);
+    }
+
+    public ChatResponse chat(Long id) {
+        return toResponse(require(id));
+    }
+
+    @Transactional
+    public ChatResponse say(Long id, ChatTurnRequest request) {
+        ChatSession session = require(id);
+        String nextMode = request.getMode() == null || request.getMode().isBlank()
+                ? currentMode(id)
+                : mode(request.getMode());
+        append(id, nextMode, text(request.getMessage()));
+        return toResponse(session);
+    }
+
+    private void append(Long sessionId, String mode, String text) {
+        Map<String, Object> trace = new LinkedHashMap<>();
+        String answer = reply(mode, text, trace);
+        LocalDateTime now = LocalDateTime.now();
+        ChatMessage user = new ChatMessage();
+        user.setSessionId(sessionId);
+        user.setRole("USER");
+        user.setContent(text);
+        user.setCreatedAt(now);
+        messageMapper.insert(user);
+        ChatMessage assistant = new ChatMessage();
+        assistant.setSessionId(sessionId);
+        assistant.setRole("ASSISTANT");
+        assistant.setContent(answer);
+        assistant.setToolTraceJson(writeJson(trace));
+        assistant.setCreatedAt(now);
+        messageMapper.insert(assistant);
+    }
+
+    private String reply(String mode, String text, Map<String, Object> trace) {
+        trace.put("mode", mode);
+        if ("GUIDE".equals(mode)) {
+            return "Do this yourself in the console. You asked: " + text;
+        }
+        if ("PREPARE".equals(mode)) {
+            return "Here is a draft. Confirm it before anything is submitted. You asked: " + text;
+        }
+        Understood ask = understand(text);
+        if (ask.trackingNo == null) {
+            return "I can look this up in DEE-Go. You asked: " + text;
+        }
+        trace.put("action", ask.action);
+        trace.put("trackingNo", ask.trackingNo);
+        return shipmentStatus(ask.trackingNo);
+    }
+
+    // Recognizes a request the services can already run.
+    // A later model call will turn any wording into one of these actions.
+    private Understood understand(String text) {
+        Matcher matcher = TRACKING_NO.matcher(text);
+        if (!matcher.find()) {
+            return Understood.none();
+        }
+        return Understood.shipmentStatus(matcher.group());
+    }
+
+    private String shipmentStatus(String trackingNo) {
+        try {
+            Map<String, Object> body = http.get()
+                    .uri(shipmentUrl + "/shipments/" + trackingNo)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<Map<String, Object>>() {
+                    });
+            if (body == null || body.get("status") == null) {
+                return "Shipments did not answer.";
+            }
+            return "Parcel " + trackingNo + " is " + body.get("status") + ".";
+        } catch (RestClientResponseException ex) {
+            if (ex.getStatusCode().value() == 404) {
+                return "Parcel " + trackingNo + " was not found.";
+            }
+            return "Shipments did not answer.";
+        } catch (Exception ex) {
+            return "Shipments did not answer.";
+        }
+    }
+
+    private String mode(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "ANSWER";
+        }
+        String mode = raw.trim().toUpperCase();
+        if (!MODES.contains(mode)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mode must be ANSWER, GUIDE, or PREPARE");
+        }
+        return mode;
+    }
+
+    private String text(String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A message is required");
+        }
+        return raw.trim();
+    }
+
+    private String currentMode(Long sessionId) {
+        List<ChatMessage> rows = messageMapper.selectList(
+                new LambdaQueryWrapper<ChatMessage>()
+                        .eq(ChatMessage::getSessionId, sessionId)
+                        .eq(ChatMessage::getRole, "ASSISTANT")
+                        .orderByDesc(ChatMessage::getId)
+                        .last("LIMIT 1"));
+        if (rows.isEmpty() || rows.get(0).getToolTraceJson() == null) {
+            return "ANSWER";
+        }
+        try {
+            Map<String, Object> trace = objectMapper.readValue(
+                    rows.get(0).getToolTraceJson(), new TypeReference<Map<String, Object>>() {
+                    });
+            Object mode = trace.get("mode");
+            return mode == null ? "ANSWER" : mode.toString();
+        } catch (Exception ex) {
+            return "ANSWER";
+        }
+    }
+
+    private ChatSession require(Long id) {
+        ChatSession session = sessionMapper.selectById(id);
+        if (session == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown chat");
+        }
+        return session;
+    }
+
+    private ChatResponse toResponse(ChatSession session) {
+        List<ChatMessage> rows = messageMapper.selectList(
+                new LambdaQueryWrapper<ChatMessage>()
+                        .eq(ChatMessage::getSessionId, session.getId())
+                        .orderByAsc(ChatMessage::getId));
+        List<ChatMessageResponse> messages = new ArrayList<>();
+        for (ChatMessage row : rows) {
+            ChatMessageResponse message = new ChatMessageResponse();
+            message.setId(row.getId());
+            message.setRole(row.getRole());
+            message.setContent(row.getContent());
+            message.setCreatedAt(row.getCreatedAt());
+            messages.add(message);
+        }
+        ChatResponse response = new ChatResponse();
+        response.setId(session.getId());
+        response.setUserId(session.getUserId());
+        response.setOrganizationId(session.getOrgId());
+        response.setMode(currentMode(session.getId()));
+        response.setMessages(messages);
+        return response;
+    }
+
+    private String writeJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (Exception ex) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Chat could not be stored");
+        }
+    }
+
+    private static final class Understood {
+
+        private final String action;
+        private final String trackingNo;
+
+        private Understood(String action, String trackingNo) {
+            this.action = action;
+            this.trackingNo = trackingNo;
+        }
+
+        private static Understood none() {
+            return new Understood("NONE", null);
+        }
+
+        private static Understood shipmentStatus(String trackingNo) {
+            return new Understood("SHIPMENT_STATUS", trackingNo);
+        }
+    }
+}

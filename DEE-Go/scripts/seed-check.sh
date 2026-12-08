@@ -256,6 +256,33 @@ sys.exit(0 if body.get("status") == "PENDING" and body.get("routeId") is None an
 fi
 echo "PASS proposed route $(printf '%s' "$PROP" | json_get id) is waiting for a manager"
 
+echo "== chat =="
+CHAT=$(curl -s -X POST "$AI_URL/chats" \
+  -H 'Content-Type: application/json' \
+  -d "{
+    \"userId\": $USER_ID,
+    \"organizationId\": $ORG_ID,
+    \"mode\": \"ANSWER\",
+    \"message\": \"Where is parcel $T1?\"
+  }")
+if ! printf '%s' "$CHAT" | python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+messages = body.get("messages") or []
+ok = (
+    body.get("mode") == "ANSWER"
+    and len(messages) == 2
+    and messages[0].get("content") == "Where is parcel " + sys.argv[1] + "?"
+    and messages[1].get("role") == "ASSISTANT"
+)
+sys.exit(0 if ok else 1)
+' "$T1"; then
+  echo "FAIL chat."
+  echo "$CHAT"
+  exit 1
+fi
+echo "PASS chat $(printf '%s' "$CHAT" | json_get id) asked about $T1"
+
 ROLLUP=$(curl -s -X POST "$ANALYTICS_URL/analytics/days" \
   -H 'Content-Type: application/json' \
   -d "{

@@ -16,6 +16,26 @@ Related docs:
 
 ## Changelog
 
+### 2026-12-08 15:35 (UTC+8) — `ai-agent-service` apply an approved plan
+
+**Status:** The paste is in the tree. Rebuild `ai-agent-service` before the suite calls `POST /plans/{id}/apply`.
+
+**What it does**
+
+- `POST /plans/{id}/apply` takes an approved plan, a courier, and a service date. Routing replaces that courier's planned route and stores the new route id on the plan.
+- A pending or rejected plan is 409. Applying the same plan again returns the same route and keeps the one delay message.
+- Approving still only records the decision.
+
+**Verified**
+
+- `mvn -pl ai-agent-service -am -DskipTests compile` succeeded.
+
+**Scripts**
+
+- `test-plan-apply.sh` approves a plan, applies it, and reads the old route, the new route, and the delay message.
+- `test-all.sh` runs it after the proposal check.
+- The demo seed still leaves its plan and proposal pending.
+
 ### 2026-12-08 15:16 (UTC+8) — `simulation-service` live demo
 
 **Status:** The paste is in the tree. Rebuild `simulation-service` before the suite calls `POST /simulations/live`.
@@ -406,7 +426,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-08 15:16 UTC+8)
+## Current snapshot (as of 2026-12-08 15:35 UTC+8)
 
 | Item | State |
 |---|---|
@@ -416,7 +436,8 @@ curl -s -X POST http://localhost:8081/auth/login \
 | Notification | A stored scan writes an in-app `WS` message. Compiles. |
 | Routing | Stop list and map payload are in the tree. |
 | Fleet | Courier, vehicle, shift, live GPS, and the breakdown report are in the tree. |
-| AI plan | A pending plan, with approve and reject, is in the tree. Approving it records the decision. Applying it onto the live route is the paste that is next. |
+| AI plan | Approving a plan records the decision. Applying an approved plan replaces the courier's route. The paste is in the tree. |
+| Chat | The tables exist. A stored question with an answer, a guide, or a draft is the paste that is next. |
 | Proposed route | Applying a proposal supersedes the live route and stores a delay message. The paste is in the tree. |
 | Analytics | One set of daily counts is in the tree. Recording the same day replaces them. |
 | Simulation | `POST /simulations` stores the demo beats. `POST /simulations/live` books a real parcel and leaves a pending plan. Both pastes are in the tree. |
@@ -445,8 +466,8 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-1. Paste applying an approved plan (`POST /plans/{id}/apply`). The routing URL is already in ai-agent's properties and in Compose.
-2. Rebuild that one service: `docker compose --env-file .env up --build --detach ai-agent-service`, then `bash DEE-Go/scripts/test-plan-apply.sh`.
+1. Paste the chat bar onto ai-agent (`POST /chats`, `POST /chats/{id}/messages`, `GET /chats/{id}`).
+2. Rebuild that one service: `docker compose --env-file .env up --build --detach ai-agent-service`, then `bash DEE-Go/scripts/test-chat.sh`.
 3. Gateway JWT still later. `lb://` needs Nacos started with `--profile nacos`.
 
 ---
