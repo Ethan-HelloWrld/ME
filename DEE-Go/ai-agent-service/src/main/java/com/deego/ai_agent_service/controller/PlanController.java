@@ -1,5 +1,6 @@
 package com.deego.ai_agent_service.controller;
 
+import com.deego.ai_agent_service.dto.ApplyPlanRequest;
 import com.deego.ai_agent_service.dto.CreatePlanRequest;
 import com.deego.ai_agent_service.dto.DecidePlanRequest;
 import com.deego.ai_agent_service.dto.PlanResponse;
@@ -40,5 +41,10 @@ public class PlanController {
     @PostMapping("/{id}/reject")
     public PlanResponse reject(@PathVariable Long id, @RequestBody(required = false) DecidePlanRequest request) {
         return planService.reject(id, request);
+    }
+
+    @PostMapping("/{id}/apply")
+    public PlanResponse apply(@PathVariable Long id, @Valid @RequestBody ApplyPlanRequest request) {
+        return planService.apply(id, request);
     }
 }

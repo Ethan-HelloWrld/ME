@@ -16,6 +16,22 @@ Related docs:
 
 ## Changelog
 
+### 2026-12-08 15:16 (UTC+8) — `simulation-service` live demo
+
+**Status:** The paste is in the tree. Rebuild `simulation-service` before the suite calls `POST /simulations/live`.
+
+**What it does**
+
+- `POST /simulations/live` registers a shipper and a courier, books one parcel, arrives and sorts it, plans a route, reports a breakdown, and leaves a pending plan. The six beats store the real ids.
+- The shipment ends as `SORTED`. `POST /simulations` still plays the script only.
+- A failed call is stored as a `FAILED` run instead of throwing the error away.
+
+**Scripts**
+
+- `test-simulation-live.sh` plays the live run, then reads the shipment and the plan.
+- `test-all.sh` runs it after the script-only simulation check.
+- The demo seed still plays `demo-1` and does not book a live parcel.
+
 ### 2026-12-08 14:54 (UTC+8) — `simulation-service` demo script
 
 **Status:** The paste is in the tree. Rebuild `simulation-service` before the suite calls `POST /simulations`.
@@ -390,7 +406,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-08 14:54 UTC+8)
+## Current snapshot (as of 2026-12-08 15:16 UTC+8)
 
 | Item | State |
 |---|---|
@@ -400,10 +416,10 @@ curl -s -X POST http://localhost:8081/auth/login \
 | Notification | A stored scan writes an in-app `WS` message. Compiles. |
 | Routing | Stop list and map payload are in the tree. |
 | Fleet | Courier, vehicle, shift, live GPS, and the breakdown report are in the tree. |
-| AI plan | A pending plan, with approve and reject, is in the tree. Approving it does not move stops. |
+| AI plan | A pending plan, with approve and reject, is in the tree. Approving it records the decision. Applying it onto the live route is the paste that is next. |
 | Proposed route | Applying a proposal supersedes the live route and stores a delay message. The paste is in the tree. |
 | Analytics | One set of daily counts is in the tree. Recording the same day replaces them. |
-| Simulation | `POST /simulations` stores the demo beats. The paste is in the tree. A live run that books a real parcel is the paste that is next. |
+| Simulation | `POST /simulations` stores the demo beats. `POST /simulations/live` books a real parcel and leaves a pending plan. Both pastes are in the tree. |
 | Local DB | Compose MySQL on `127.0.0.1:3307`. One schema per service. |
 | Nacos | Off for a normal `docker compose up` (profile `nacos`). `fail-fast` is false. |
 | Gateway `lb://` | Not used while discovery is off. Tests call each service port directly. |
@@ -429,8 +445,8 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-1. Paste the live demo onto simulation (`POST /simulations/live`). The service URLs are already in simulation's properties and in Compose.
-2. Rebuild that one service: `docker compose --env-file .env up --build --detach simulation-service`, then `bash DEE-Go/scripts/test-simulation-live.sh`.
+1. Paste applying an approved plan (`POST /plans/{id}/apply`). The routing URL is already in ai-agent's properties and in Compose.
+2. Rebuild that one service: `docker compose --env-file .env up --build --detach ai-agent-service`, then `bash DEE-Go/scripts/test-plan-apply.sh`.
 3. Gateway JWT still later. `lb://` needs Nacos started with `--profile nacos`.
 
 ---

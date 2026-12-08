@@ -2,6 +2,7 @@ package com.deego.ai_agent_service.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.deego.ai_agent_service.domain.DelayPlan;
+import com.deego.ai_agent_service.dto.ApplyPlanRequest;
 import com.deego.ai_agent_service.dto.CreatePlanRequest;
 import com.deego.ai_agent_service.dto.DecidePlanRequest;
 import com.deego.ai_agent_service.dto.DraftMessage;
@@ -12,12 +13,18 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -27,10 +34,17 @@ public class PlanService {
 
     private final DelayPlanMapper delayPlanMapper;
     private final ObjectMapper objectMapper;
+    private final RestClient http;
+    private final String routingUrl;
 
-    public PlanService(DelayPlanMapper delayPlanMapper, ObjectMapper objectMapper) {
+    public PlanService(DelayPlanMapper delayPlanMapper,
+            ObjectMapper objectMapper,
+            RestClient.Builder restClientBuilder,
+            @Value("${routing.service-url:http://localhost:8086}") String routingUrl) {
         this.delayPlanMapper = delayPlanMapper;
         this.objectMapper = objectMapper;
+        this.http = restClientBuilder.build();
+        this.routingUrl = routingUrl;
     }
 
     @Transactional
@@ -82,6 +96,28 @@ public class PlanService {
         return decide(id, "REJECTED", request);
     }
 
+    public PlanResponse apply(Long id, ApplyPlanRequest request) {
+        DelayPlan plan = require(id);
+        if (!"APPROVED".equals(plan.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Plan is " + plan.getStatus().toLowerCase());
+        }
+        if (plan.getProposedRouteId() != null) {
+            return toResponse(plan);
+        }
+        List<String> trackingNos = trackingNos(plan);
+        Map<String, Object> proposal = post(routingUrl + "/routes/proposals", Map.of(
+                "delayPlanId", plan.getId(),
+                "courierId", request.getCourierId(),
+                "serviceDate", request.getServiceDate().toString(),
+                "trackingNos", trackingNos));
+        Map<String, Object> applied = post(
+                routingUrl + "/routes/proposals/" + asLong(proposal.get("id")) + "/apply",
+                null);
+        plan.setProposedRouteId(asLong(applied.get("routeId")));
+        delayPlanMapper.updateById(plan);
+        return toResponse(plan);
+    }
+
     private PlanResponse decide(Long id, String nextStatus, DecidePlanRequest request) {
         DelayPlan plan = require(id);
         if (nextStatus.equals(plan.getStatus())) {
@@ -114,6 +150,22 @@ public class PlanService {
         return new ArrayList<>(seen);
     }
 
+    private List<String> trackingNos(DelayPlan plan) {
+        List<RankedParcel> ranked;
+        try {
+            ranked = objectMapper.readValue(plan.getRankedParcelsJson(), new TypeReference<List<RankedParcel>>() {
+            });
+        } catch (Exception ex) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Stored plan is unreadable");
+        }
+        ranked.sort(Comparator.comparingInt(RankedParcel::getRank));
+        List<String> trackingNos = new ArrayList<>();
+        for (RankedParcel parcel : ranked) {
+            trackingNos.add(parcel.getTrackingNo());
+        }
+        return trackingNos;
+    }
+
     private DelayPlan openPlan(Long incidentId) {
         List<DelayPlan> rows = delayPlanMapper.selectList(
                 new LambdaQueryWrapper<DelayPlan>()
@@ -130,6 +182,29 @@ public class PlanService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown plan");
         }
         return plan;
+    }
+
+    private Map<String, Object> post(String url, Object body) {
+        RestClient.RequestBodySpec spec = http.post()
+                .uri(url)
+                .contentType(MediaType.APPLICATION_JSON);
+        if (body != null) {
+            spec = spec.body(body);
+        }
+        Map<String, Object> response = spec.retrieve()
+                .body(new ParameterizedTypeReference<Map<String, Object>>() {
+                });
+        if (response == null) {
+            throw new IllegalStateException("Empty response from " + url);
+        }
+        return response;
+    }
+
+    private long asLong(Object value) {
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        throw new IllegalStateException("Missing id");
     }
 
     private String writeJson(Object value) {
