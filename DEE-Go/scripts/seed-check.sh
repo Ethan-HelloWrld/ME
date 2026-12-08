@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sample data for the live services. Needs user :8081, shipment :8082, tracking :8083, warehouse :8084, fleet :8085, routing :8086, notification :8087, ai-agent :8088.
+# Sample data for the live services. Needs user :8081 through ai-agent :8088, and analytics :8089.
 # Usage: bash DEE-Go/scripts/seed-check.sh
 
 set -euo pipefail
@@ -30,6 +30,7 @@ require_up fleet-service "$FLEET_URL"
 require_up routing-service "$ROUTE_URL"
 require_up notification-service "$NOTIFY_URL"
 require_up ai-agent-service "$AI_URL"
+require_up analytics-service "$ANALYTICS_URL"
 
 echo "== account =="
 REG=$(curl -s -X POST "$USER_URL/auth/register" \
@@ -253,6 +254,30 @@ sys.exit(0 if body.get("status") == "PENDING" and body.get("routeId") is None an
   exit 1
 fi
 echo "PASS proposed route $(printf '%s' "$PROP" | json_get id) is waiting for a manager"
+
+ROLLUP=$(curl -s -X POST "$ANALYTICS_URL/analytics/days" \
+  -H 'Content-Type: application/json' \
+  -d "{
+    \"day\": \"$TODAY\",
+    \"delivery\": {\"delivered\": 1, \"onTime\": 1, \"late\": 0, \"failed\": 0},
+    \"fleet\": {\"activeCouriers\": 1, \"stopsCompleted\": 0, \"incidents\": 1},
+    \"warehouse\": {\"arrived\": 3, \"sorted\": 1, \"backlogPeak\": 1}
+  }")
+if ! printf '%s' "$ROLLUP" | python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+ok = (
+    body.get("delivery", {}).get("delivered") == 1
+    and body.get("fleet", {}).get("incidents") == 1
+    and body.get("warehouse", {}).get("arrived") == 3
+)
+sys.exit(0 if ok else 1)
+'; then
+  echo "FAIL daily report."
+  echo "$ROLLUP"
+  exit 1
+fi
+echo "PASS daily report for $TODAY"
 
 echo "== check =="
 echo "-- $T1 candles (expect SORTED) --"

@@ -16,6 +16,26 @@ Related docs:
 
 ## Changelog
 
+### 2026-12-08 11:07 (UTC+8) — `routing-service` proposed route
+
+**Status:** The paste is in the tree. Rebuild `routing-service` before the suite calls `POST /routes/proposals`.
+
+**What it does**
+
+- `POST /routes/proposals` stores a pending new stop order for a delay plan. The same plan returns the row that is already stored.
+- `POST /routes/proposals/{id}/apply` marks the courier's planned route `SUPERSEDED`, marks its pending stops `REASSIGNED`, and opens a new `PLANNED` route in the proposed order.
+- Each parcel gets one `WS` message, template `DELAY_APPROVED`. Applying again returns the same route and does not send a second message.
+- If notification is down, the route change still stands.
+
+**Verified**
+
+- `mvn -pl routing-service -am -DskipTests compile` succeeded.
+
+**Scripts**
+
+- `test-proposal.sh` reorders two stops, applies the proposal, and checks the old route, the new route, and the message.
+- `seed-check.sh` stores a pending proposal for courier 7 and does not apply it.
+
 ### 2026-12-08 10:55 (UTC+8) — `ai-agent-service` delay plan
 
 **Status:** The paste is in the tree. Rebuild `ai-agent-service` before the suite calls port 8088 for `/plans`.
@@ -330,7 +350,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-08 10:55 UTC+8)
+## Current snapshot (as of 2026-12-08 11:07 UTC+8)
 
 | Item | State |
 |---|---|
@@ -341,7 +361,8 @@ curl -s -X POST http://localhost:8081/auth/login \
 | Routing | Stop list and map payload are in the tree. |
 | Fleet | Courier, vehicle, shift, live GPS, and the breakdown report are in the tree. |
 | AI plan | A pending plan, with approve and reject, is in the tree. Approving it does not move stops. |
-| Proposed route | Paste-in code is next. Scripts already call `POST /routes/proposals`. Applying one supersedes the live route and stores a delay message. |
+| Proposed route | Applying a proposal supersedes the live route and stores a delay message. The paste is in the tree. |
+| Analytics | Paste-in code is next. Scripts already call `POST /analytics/days` on port 8089. |
 | Local DB | Compose MySQL on `127.0.0.1:3307`. One schema per service. |
 | Nacos | Off for a normal `docker compose up` (profile `nacos`). `fail-fast` is false. |
 | Gateway `lb://` | Not used while discovery is off. Tests call each service port directly. |
@@ -367,9 +388,9 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-1. Paste the proposed route onto routing (`POST /routes/proposals`, then apply). The notification URL is already in routing's properties and in Compose.
-2. Rebuild that one service: `docker compose --env-file .env up --build --detach routing-service`, then `bash DEE-Go/scripts/test-proposal.sh`.
-3. Gateway JWT still later. `lb://` needs Nacos started with `--profile nacos`.
+1. Paste the daily report onto analytics (`POST /analytics/days`, `GET /analytics/days/{day}`).
+2. Rebuild that one service: `docker compose --env-file .env up --build --detach analytics-service`, then `bash DEE-Go/scripts/test-analytics.sh`.
+3. A simulation run is the slice after the daily report. Gateway JWT still later. `lb://` needs Nacos started with `--profile nacos`.
 
 ---
 

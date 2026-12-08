@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fail if user, shipment, tracking, warehouse, fleet, routing, notification, or ai-agent is not up.
+# Fail if user, shipment, tracking, warehouse, fleet, routing, notification, ai-agent, or analytics is not up.
 # Usage: bash DEE-Go/scripts/test-health.sh
 
 set -euo pipefail
@@ -31,3 +31,4 @@ check fleet-service "$FLEET_URL"
 check routing-service "$ROUTE_URL"
 check notification-service "$NOTIFY_URL"
 check ai-agent-service "$AI_URL"
+check analytics-service "$ANALYTICS_URL"
