@@ -9,6 +9,7 @@ import com.deego.tracking.domain.TrackingEvent;
 import com.deego.tracking.dto.RecordEventRequest;
 import com.deego.tracking.dto.TrackingEventResponse;
 import com.deego.tracking.mapper.TrackingEventMapper;
+import feign.FeignException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
@@ -31,6 +32,8 @@ public class TrackingService {
             "BOOKED", "ARRIVED", "SORTED", "PICKED_UP", "OUT_FOR_DELIVERY",
             "DELIVERED", "FAILED", "DELAYED", "RESCHEDULED");
 
+    private static final Set<String> CLOSED = Set.of("DELIVERED", "FAILED", "CANCELLED");
+
     private final TrackingEventMapper eventMapper;
     private final ShipmentClient shipmentClient;
     private final NotificationClient notificationClient;
@@ -52,6 +55,7 @@ public class TrackingService {
         if (!TYPES.contains(type)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid eventType");
         }
+        rejectIfClosed(req.getTrackingNo().trim());
 
         TrackingEvent event = new TrackingEvent();
         event.setTrackingNo(req.getTrackingNo().trim());
@@ -86,6 +90,22 @@ public class TrackingService {
             log.warn("Could not build notification for {}: {}", trackingNo, ex.toString());
         } catch (Exception ex) {
             log.warn("Could not notify for {} {}: {}", trackingNo, eventType, ex.toString());
+        }
+    }
+
+    private void rejectIfClosed(String trackingNo) {
+        try {
+            Map<String, Object> shipment = shipmentClient.get(trackingNo);
+            Object status = shipment.get("status");
+            if (status != null && CLOSED.contains(status.toString())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Shipment is closed");
+            }
+        } catch (ResponseStatusException ex) {
+            throw ex;
+        } catch (FeignException.NotFound ex) {
+            log.warn("No shipment {} yet, recording the scan anyway", trackingNo);
+        } catch (Exception ex) {
+            log.warn("Could not read shipment {}: {}", trackingNo, ex.toString());
         }
     }
 

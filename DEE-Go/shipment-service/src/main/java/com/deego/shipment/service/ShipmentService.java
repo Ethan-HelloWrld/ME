@@ -6,6 +6,8 @@ import com.deego.shipment.dto.CreateShipmentRequest;
 import com.deego.shipment.dto.ShipmentResponse;
 import com.deego.shipment.mapper.ShipmentMapper;
 import java.time.LocalDateTime;
+import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,6 +16,12 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ShipmentService {
+
+    private static final Set<String> STATUSES = Set.of(
+            "CREATED", "AT_WAREHOUSE", "SORTED", "OUT_FOR_DELIVERY",
+            "DELIVERED", "FAILED", "RESCHEDULED", "DELAYED", "CANCELLED");
+
+    private static final Set<String> CLOSED = Set.of("DELIVERED", "FAILED", "CANCELLED");
 
     private final ShipmentMapper shipmentMapper;
 
@@ -77,13 +85,31 @@ public class ShipmentService {
     }
 
     @Transactional
+    public ShipmentResponse cancel(String trackingNo) {
+        return updateStatus(trackingNo, "CANCELLED");
+    }
+
+    @Transactional
     public ShipmentResponse updateStatus(String trackingNo, String status) {
+        if (status == null || status.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid status");
+        }
+        String next = status.trim().toUpperCase(Locale.ROOT);
+        if (!STATUSES.contains(next)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid status");
+        }
         Shipment shipment = shipmentMapper.selectOne(
                 new LambdaQueryWrapper<Shipment>().eq(Shipment::getTrackingNo, trackingNo));
         if (shipment == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Shipment not found");
         }
-        shipment.setStatus(status.trim().toUpperCase());
+        if (next.equals(shipment.getStatus())) {
+            return toResponse(shipment);
+        }
+        if (CLOSED.contains(shipment.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Shipment is closed");
+        }
+        shipment.setStatus(next);
         shipment.setUpdatedAt(LocalDateTime.now());
         shipmentMapper.updateById(shipment);
         return toResponse(shipment);

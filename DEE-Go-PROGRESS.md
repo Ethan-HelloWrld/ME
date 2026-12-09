@@ -11,6 +11,7 @@ Related docs:
 
 - [DEE-Go-Project-Brief.md](./DEE-Go-Project-Brief.md) — architecture & backend plan  
 - [DEE-Go-Frontend-Vision.md](./DEE-Go-Frontend-Vision.md) — UI / product feel  
+- [DEE-Go-Requirements-Analysis.md](./DEE-Go-Requirements-Analysis.md) — requirements scaffold (IDs, status, open questions)  
 
 ---
 
@@ -74,7 +75,7 @@ Several processes stop halfway. A later status can still overwrite an earlier on
 
 | Process | What the code does now | What it should do |
 |---|---|---|
-| Close a delivery | `PATCH /shipments/{trackingNo}/status` writes any non-blank status. `DELIVERED` and `FAILED` can be changed again. Tracking will append another event after either one and patch the shipment again. There is no `CANCELLED` status. | A cancel, a successful delivery, and a final failure close the row. Later scans and status patches are rejected. |
+| Close a delivery | `DELIVERED`, `FAILED`, and `CANCELLED` stay closed. A later scan is rejected and is not stored. A different status is 409. Repeating the same closed status, or cancelling twice, returns the row. Rebuild shipment and tracking before this is live. | A cancel, a successful delivery, and a final failure close the row. Later scans and status patches are rejected. |
 | Who may do what | Register accepts `CUSTOMER`, `COURIER`, or `MANAGER` and the JWT carries `role`. user-service is stateless and only opens `/auth/**` and health. Every other service ignores the token. `organizationId` is whatever the body says. A customer can register themselves as `MANAGER`. | The gateway checks the token. Each write checks the role and the organization on that token. A customer cannot approve a plan, open a shift, or edit another organization's parcel. |
 | Login session | Login returns an access token. There is no logout, no refresh, and no way to reject a token after it is issued. The `refresh_token` table is unused. Chat "session" is a stored conversation, not a login. | Login, refresh, and logout are one flow. A logged-out token stops working. The UI can keep a session without asking for the password on every call. |
 | Forgot password | Login fails with 401 on a bad password. There is no reset request or reset link. | A user can ask for a reset, set a new password, and the old token stops working. |
@@ -88,11 +89,10 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 **Confirm the last slice**
 
-- Rebuild notification, wait until `http://127.0.0.1:8087/actuator/health` is `UP`, then `bash DEE-Go/scripts/test-webhook.sh`.
+- Rebuild shipment and tracking, wait until health on 8082 and 8083 is `UP`, then `bash DEE-Go/scripts/test-shipment-tracking.sh`.
 
 **Close the processes above**
 
-- Terminal shipment statuses: cancel, delivered, and failed cannot be changed again.
 - Role checks on the gateway and on each write, using the organization on the token.
 - Login session: refresh, logout, and reject a token that was logged out. Use the existing `refresh_token` table.
 - Forgot password.
@@ -117,9 +117,28 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 ## Changelog
 
+### 2026-12-09 10:30 (UTC+8) — a closed shipment stays closed
+
+**Status:** The code is in the tree. Rebuild `shipment-service` and `tracking-service` before the suite checks a cancel.
+
+**What it does**
+
+- `DELIVERED`, `FAILED`, and `CANCELLED` are closed. A different status is 409. The same closed status returns the row and does not write it again.
+- `POST /shipments/{trackingNo}/cancel` sets `CANCELLED`. Cancelling again returns that row. Cancelling a delivered or failed parcel is 409.
+- A scan after any of those three is 409, and the event is not stored. A tracking number with no shipment row, such as the scripted demo, is still recorded.
+- An unknown status string is 400. Open parcels can still move to any known status, including `AT_WAREHOUSE` straight to `OUT_FOR_DELIVERY`, which the demo seed does.
+
+**Verified**
+
+- `mvn -pl shipment-service,tracking-service -am -DskipTests compile` succeeded.
+
+**Scripts**
+
+- `test-shipment-tracking.sh` rejects a scan and a status change after delivery, cancels a second parcel, and leaves a failed parcel failed.
+
 ### 2026-12-08 20:24 (UTC+8) — `notification-service` retries a failed webhook
 
-**Status:** The code is in the tree. Rebuild `notification-service` before the suite retries a delivery.
+**Status:** Passed 2026-12-09. `test-webhook.sh` succeeded after the notification rebuild.
 
 **What it does**
 
@@ -623,12 +642,12 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-08 20:34 UTC+8)
+## Current snapshot (as of 2026-12-09 10:30 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | Suite passed 2026-12-08 through signed webhook delivery. Retry is compiled and still needs that one rebuild plus `test-webhook.sh`. |
+| Runnable & tested live | Suite passed 2026-12-08 through signed webhook delivery. Webhook retry passed 2026-12-09. Closing a shipment is compiled and still needs a shipment + tracking rebuild. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
@@ -663,7 +682,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. First check is still the notification rebuild and `test-webhook.sh`. After that, the process-closure items (a closed delivery stays closed, role checks, forgot password, email, and login session) come before new product surface.
+The working list is **To-do** at the top of this file. First check is the shipment and tracking rebuild, then `test-shipment-tracking.sh`. After that, role checks, forgot password, email, and login session come before new product surface.
 
 ---
 

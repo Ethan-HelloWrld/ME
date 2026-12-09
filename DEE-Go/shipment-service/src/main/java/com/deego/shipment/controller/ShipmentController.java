@@ -44,4 +44,9 @@ public class ShipmentController {
             @Valid @RequestBody UpdateStatusRequest request) {
         return shipmentService.updateStatus(trackingNo, request.getStatus());
     }
+
+    @PostMapping("/{trackingNo}/cancel")
+    public ShipmentResponse cancel(@PathVariable String trackingNo) {
+        return shipmentService.cancel(trackingNo);
+    }
 }
