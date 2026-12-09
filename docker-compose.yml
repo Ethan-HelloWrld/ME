@@ -103,6 +103,19 @@ services:
     environment:
       <<: *app-env
       PORT: 8080
+      # Nacos is off, so the gateway uses the fixed container addresses
+      # in application-nonacos.yml instead of lb:// discovery.
+      SPRING_PROFILES_ACTIVE: nonacos
+      USER_SERVICE_URL: http://user-service:8081
+      SHIPMENT_SERVICE_URL: http://shipment-service:8082
+      TRACKING_SERVICE_URL: http://tracking-service:8083
+      WAREHOUSE_SERVICE_URL: http://warehouse-service:8084
+      FLEET_SERVICE_URL: http://fleet-service:8085
+      ROUTING_SERVICE_URL: http://routing-service:8086
+      NOTIFICATION_SERVICE_URL: http://notification-service:8087
+      AI_AGENT_SERVICE_URL: http://ai-agent-service:8088
+      ANALYTICS_SERVICE_URL: http://analytics-service:8089
+      SIMULATION_SERVICE_URL: http://simulation-service:8090
     ports:
       - "127.0.0.1:8080:8080"
 

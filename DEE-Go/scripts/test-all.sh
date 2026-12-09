@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run every live check, then load the three demo parcels.
-# Needs user :8081 through analytics :8089, and simulation :8090.
+# Needs the gateway :8080, user :8081 through analytics :8089, and simulation :8090.
 # Usage: bash DEE-Go/scripts/test-all.sh
 
 set -euo pipefail
@@ -8,6 +8,7 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 
 bash "$DIR/test-health.sh"
 bash "$DIR/test-auth.sh"
+bash "$DIR/test-gateway.sh"
 bash "$DIR/test-shipment-tracking.sh"
 bash "$DIR/test-warehouse.sh"
 bash "$DIR/test-routing.sh"

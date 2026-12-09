@@ -1,5 +1,6 @@
 # Shared helpers for the DEE-Go check scripts. Source this file; do not run it.
 
+GATEWAY_URL="${GATEWAY_URL:-http://localhost:8080}"
 USER_URL="${USER_URL:-http://localhost:8081}"
 SHIP_URL="${SHIP_URL:-http://localhost:8082}"
 TRACK_URL="${TRACK_URL:-http://localhost:8083}"

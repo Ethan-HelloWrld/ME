@@ -76,7 +76,7 @@ Several processes stop halfway. A later status can still overwrite an earlier on
 | Process | What the code does now | What it should do |
 |---|---|---|
 | Close a delivery | `DELIVERED`, `FAILED`, and `CANCELLED` stay closed. A later scan is rejected and is not stored. A different status is 409. Repeating the same closed status, or cancelling twice, returns the row. Rebuild shipment and tracking before this is live. | A cancel, a successful delivery, and a final failure close the row. Later scans and status patches are rejected. |
-| Who may do what | Register accepts `CUSTOMER`, `COURIER`, or `MANAGER` and the JWT carries `role`. user-service is stateless and only opens `/auth/**` and health. Every other service ignores the token. `organizationId` is whatever the body says. A customer can register themselves as `MANAGER`. | The gateway checks the token. Each write checks the role and the organization on that token. A customer cannot approve a plan, open a shift, or edit another organization's parcel. |
+| Who may do what | The gateway requires a valid access token on every `/api` route except auth. It does not check the role or the organization. Direct calls to ports 8081–8090 are still open. Rebuild the gateway before this is live. | The gateway checks the token. Each write checks the role and the organization on that token. A customer cannot approve a plan, open a shift, or edit another organization's parcel. |
 | Login session | Register and login return an access token and a refresh token. Refresh rotates it. Logout revokes it. The access token still works until its 120 minutes are up. Rebuild user-service before this is live. | Login, refresh, and logout are one flow. A logged-out refresh token cannot mint another access token. |
 | Forgot password | Login fails with 401 on a bad password. There is no reset request or reset link. | A user can ask for a reset, set a new password, and the old token stops working. |
 | Email | `EMAIL` is a legal channel. `POST /notifications` stores it as `SENT` immediately and does not send mail. Scans only write `WS`. | An `EMAIL` row is queued, handed to a mail provider, and marked `SENT` only after the provider accepts it. |
@@ -89,12 +89,13 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 **Confirm the last slice**
 
-- Rebuild user-service, wait until health on 8081 is `UP`, then `bash DEE-Go/scripts/test-auth.sh`.
-- If the close-shipment check has not been run yet: rebuild shipment and tracking, then `bash DEE-Go/scripts/test-shipment-tracking.sh`.
+- Rebuild the gateway, wait until health on 8080 is `UP`, then `bash DEE-Go/scripts/test-gateway.sh`.
+- If those checks have not been run yet: user-service then `test-auth.sh`, and shipment plus tracking then `test-shipment-tracking.sh`.
 
 **Close the processes above**
 
-- Role checks on the gateway and on each write, using the organization on the token. Reject an access token immediately on logout, in the same slice.
+- Role and organization checks on each write. A customer cannot approve a plan, open a shift, or edit another organization's parcel.
+- Reject an access token immediately on logout.
 - Forgot password.
 - Real email delivery, with `SENT` only after the provider accepts the message.
 - One outcome when a delay is cleared, rejected, or driven on the new route.
@@ -116,6 +117,27 @@ We will add to this list as we go. Order is not a promise of the next slice.
 ---
 
 ## Changelog
+
+### 2026-12-09 11:05 (UTC+8) — the gateway requires an access token
+
+**Status:** The code is in the tree. Rebuild `api-gateway` before the suite calls port 8080.
+
+**What it does**
+
+- `/api/auth/**` and gateway health stay open. A browser preflight (`OPTIONS`) stays open.
+- Every other `/api/...` call needs `Authorization: Bearer` and a signature the user-service secret can verify. Missing, bad, and expired tokens are 401.
+- A valid token is forwarded. The gateway does not read the role or the organization.
+- Compose starts the gateway with the `nonacos` profile and the container addresses, so `lb://` resolves while Nacos is off.
+- Calls straight to ports 8081–8090 are unchanged.
+
+**Verified**
+
+- `mvn -pl api-gateway -am -DskipTests compile` succeeded.
+
+**Scripts**
+
+- `test-gateway.sh` registers through the gateway, then expects 401 without a token, 401 with a bad token, and 404 from shipment with the login token.
+- `test-health.sh` and `test-all.sh` include the gateway.
 
 ### 2026-12-09 10:52 (UTC+8) — `user-service` refresh and logout
 
@@ -661,12 +683,12 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-09 10:52 UTC+8)
+## Current snapshot (as of 2026-12-09 11:05 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | Suite passed 2026-12-08 through signed webhook delivery. Webhook retry passed 2026-12-09. Closing a shipment and login refresh are compiled and still need their rebuilds. |
+| Runnable & tested live | Suite passed 2026-12-08 through signed webhook delivery. Webhook retry passed 2026-12-09. Closing a shipment, login refresh, and the gateway token check are compiled and still need their rebuilds. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
@@ -701,7 +723,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. First check is the user-service rebuild, then `test-auth.sh`. Role checks are next. Forgot password and email come after that.
+The working list is **To-do** at the top of this file. First check is the gateway rebuild, then `test-gateway.sh`. Next is role and organization checks on each write. Forgot password and email come after that.
 
 ---
 

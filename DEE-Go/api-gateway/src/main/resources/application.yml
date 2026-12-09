@@ -7,6 +7,11 @@
 server:
   port: ${PORT:8080}
 
+# Same secret user-service signs with. Compose sets JWT_SECRET for both.
+deego:
+  jwt:
+    secret: ${JWT_SECRET:oYD4fKEQBqrqRq3ReyJC4PhCAQkZErl04IcK06MYzwE=}
+
 spring:
   application:
     name: api-gateway
