@@ -77,7 +77,7 @@ Several processes stop halfway. A later status can still overwrite an earlier on
 |---|---|---|
 | Close a delivery | `DELIVERED`, `FAILED`, and `CANCELLED` stay closed. A later scan is rejected and is not stored. A different status is 409. Repeating the same closed status, or cancelling twice, returns the row. Rebuild shipment and tracking before this is live. | A cancel, a successful delivery, and a final failure close the row. Later scans and status patches are rejected. |
 | Who may do what | Register accepts `CUSTOMER`, `COURIER`, or `MANAGER` and the JWT carries `role`. user-service is stateless and only opens `/auth/**` and health. Every other service ignores the token. `organizationId` is whatever the body says. A customer can register themselves as `MANAGER`. | The gateway checks the token. Each write checks the role and the organization on that token. A customer cannot approve a plan, open a shift, or edit another organization's parcel. |
-| Login session | Login returns an access token. There is no logout, no refresh, and no way to reject a token after it is issued. The `refresh_token` table is unused. Chat "session" is a stored conversation, not a login. | Login, refresh, and logout are one flow. A logged-out token stops working. The UI can keep a session without asking for the password on every call. |
+| Login session | Register and login return an access token and a refresh token. Refresh rotates it. Logout revokes it. The access token still works until its 120 minutes are up. Rebuild user-service before this is live. | Login, refresh, and logout are one flow. A logged-out refresh token cannot mint another access token. |
 | Forgot password | Login fails with 401 on a bad password. There is no reset request or reset link. | A user can ask for a reset, set a new password, and the old token stops working. |
 | Email | `EMAIL` is a legal channel. `POST /notifications` stores it as `SENT` immediately and does not send mail. Scans only write `WS`. | An `EMAIL` row is queued, handed to a mail provider, and marked `SENT` only after the provider accepts it. |
 | Delay all the way through | Clearing a breakdown puts the van back to `IN_USE` or `AVAILABLE`. It does not close the plan, the proposal, or the parcel's `DELAYED` status. | Clearing the incident, rejecting the plan, or finishing the new route leaves one agreed status on the parcel and the van. |
@@ -89,12 +89,12 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 **Confirm the last slice**
 
-- Rebuild shipment and tracking, wait until health on 8082 and 8083 is `UP`, then `bash DEE-Go/scripts/test-shipment-tracking.sh`.
+- Rebuild user-service, wait until health on 8081 is `UP`, then `bash DEE-Go/scripts/test-auth.sh`.
+- If the close-shipment check has not been run yet: rebuild shipment and tracking, then `bash DEE-Go/scripts/test-shipment-tracking.sh`.
 
 **Close the processes above**
 
-- Role checks on the gateway and on each write, using the organization on the token.
-- Login session: refresh, logout, and reject a token that was logged out. Use the existing `refresh_token` table.
+- Role checks on the gateway and on each write, using the organization on the token. Reject an access token immediately on logout, in the same slice.
 - Forgot password.
 - Real email delivery, with `SENT` only after the provider accepts the message.
 - One outcome when a delay is cleared, rejected, or driven on the new route.
@@ -116,6 +116,25 @@ We will add to this list as we go. Order is not a promise of the next slice.
 ---
 
 ## Changelog
+
+### 2026-12-09 10:52 (UTC+8) — `user-service` refresh and logout
+
+**Status:** The code is in the tree. Rebuild `user-service` before the suite refreshes a session.
+
+**What it does**
+
+- Register and login return `accessToken` and `refreshToken`. The database stores the SHA-256 hash of the refresh token. It lasts 14 days.
+- `POST /auth/refresh` returns a new pair and revokes the token that was sent. An unknown, expired, or revoked token is 401.
+- `POST /auth/logout` revokes that refresh token and returns 204. Using it again, to refresh or to log out, is 401.
+- The access token is still valid until its 120 minutes run out. No other service checks it yet.
+
+**Verified**
+
+- `mvn -pl user-service -am -DskipTests compile` succeeded.
+
+**Scripts**
+
+- `test-auth.sh` refreshes once, rejects the old token, then rejects refresh and logout after logout.
 
 ### 2026-12-09 10:30 (UTC+8) — a closed shipment stays closed
 
@@ -642,12 +661,12 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-09 10:30 UTC+8)
+## Current snapshot (as of 2026-12-09 10:52 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | Suite passed 2026-12-08 through signed webhook delivery. Webhook retry passed 2026-12-09. Closing a shipment is compiled and still needs a shipment + tracking rebuild. |
+| Runnable & tested live | Suite passed 2026-12-08 through signed webhook delivery. Webhook retry passed 2026-12-09. Closing a shipment and login refresh are compiled and still need their rebuilds. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
@@ -682,7 +701,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. First check is the shipment and tracking rebuild, then `test-shipment-tracking.sh`. After that, role checks, forgot password, email, and login session come before new product surface.
+The working list is **To-do** at the top of this file. First check is the user-service rebuild, then `test-auth.sh`. Role checks are next. Forgot password and email come after that.
 
 ---
 
