@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -24,7 +25,12 @@ public class ShipmentController {
     }
 
     @PostMapping
-    public ShipmentResponse create(@Valid @RequestBody CreateShipmentRequest request) {
+    public ShipmentResponse create(
+            @Valid @RequestBody CreateShipmentRequest request,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId) {
+        if (organizationId != null) {
+            request.setOrganizationId(organizationId);
+        }
         return shipmentService.create(request);
     }
 
@@ -41,12 +47,15 @@ public class ShipmentController {
     @PatchMapping("/{trackingNo}/status")
     public ShipmentResponse updateStatus(
             @PathVariable String trackingNo,
-            @Valid @RequestBody UpdateStatusRequest request) {
-        return shipmentService.updateStatus(trackingNo, request.getStatus());
+            @Valid @RequestBody UpdateStatusRequest request,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId) {
+        return shipmentService.updateStatus(trackingNo, request.getStatus(), organizationId);
     }
 
     @PostMapping("/{trackingNo}/cancel")
-    public ShipmentResponse cancel(@PathVariable String trackingNo) {
-        return shipmentService.cancel(trackingNo);
+    public ShipmentResponse cancel(
+            @PathVariable String trackingNo,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId) {
+        return shipmentService.cancel(trackingNo, organizationId);
     }
 }

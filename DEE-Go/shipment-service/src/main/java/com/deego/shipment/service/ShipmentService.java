@@ -85,12 +85,12 @@ public class ShipmentService {
     }
 
     @Transactional
-    public ShipmentResponse cancel(String trackingNo) {
-        return updateStatus(trackingNo, "CANCELLED");
+    public ShipmentResponse cancel(String trackingNo, Long callerOrganizationId) {
+        return updateStatus(trackingNo, "CANCELLED", callerOrganizationId);
     }
 
     @Transactional
-    public ShipmentResponse updateStatus(String trackingNo, String status) {
+    public ShipmentResponse updateStatus(String trackingNo, String status, Long callerOrganizationId) {
         if (status == null || status.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid status");
         }
@@ -102,6 +102,10 @@ public class ShipmentService {
                 new LambdaQueryWrapper<Shipment>().eq(Shipment::getTrackingNo, trackingNo));
         if (shipment == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Shipment not found");
+        }
+        if (callerOrganizationId != null
+                && !callerOrganizationId.equals(shipment.getOrganizationId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Shipment belongs to another organization");
         }
         if (next.equals(shipment.getStatus())) {
             return toResponse(shipment);
