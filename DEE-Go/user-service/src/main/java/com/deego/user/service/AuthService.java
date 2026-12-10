@@ -1,6 +1,7 @@
 package com.deego.user.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.deego.user.domain.AccessSession;
 import com.deego.user.domain.AppUser;
 import com.deego.user.domain.Organization;
 import com.deego.user.domain.OrganizationMember;
@@ -8,11 +9,15 @@ import com.deego.user.domain.RefreshToken;
 import com.deego.user.dto.AuthResponse;
 import com.deego.user.dto.LoginRequest;
 import com.deego.user.dto.RegisterRequest;
+import com.deego.user.mapper.AccessSessionMapper;
 import com.deego.user.mapper.AppUserMapper;
 import com.deego.user.mapper.OrganizationMapper;
 import com.deego.user.mapper.OrganizationMemberMapper;
 import com.deego.user.mapper.RefreshTokenMapper;
+import com.deego.user.security.IssuedToken;
 import com.deego.user.security.JwtService;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -36,6 +41,7 @@ public class AuthService {
     private final OrganizationMapper organizationMapper;
     private final OrganizationMemberMapper memberMapper;
     private final RefreshTokenMapper refreshTokenMapper;
+    private final AccessSessionMapper accessSessionMapper;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final SecureRandom random = new SecureRandom();
@@ -45,12 +51,14 @@ public class AuthService {
             OrganizationMapper organizationMapper,
             OrganizationMemberMapper memberMapper,
             RefreshTokenMapper refreshTokenMapper,
+            AccessSessionMapper accessSessionMapper,
             PasswordEncoder passwordEncoder,
             JwtService jwtService) {
         this.userMapper = userMapper;
         this.organizationMapper = organizationMapper;
         this.memberMapper = memberMapper;
         this.refreshTokenMapper = refreshTokenMapper;
+        this.accessSessionMapper = accessSessionMapper;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
     }
@@ -135,8 +143,22 @@ public class AuthService {
     }
 
     @Transactional
-    public void logout(String refreshToken) {
-        revoke(requireLive(refreshToken));
+    public void logout(String refreshToken, String authorization) {
+        Claims access = accessClaims(authorization);
+        RefreshToken row = requireLive(refreshToken);
+        if (access.getSubject() == null || !access.getSubject().equals(String.valueOf(row.getUserId()))) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid access token");
+        }
+        revoke(row);
+        revokeAccess(access, row.getUserId());
+    }
+
+    public void requireLiveAccess(String jti) {
+        AccessSession session = accessSessionMapper.selectById(jti);
+        if (session == null || Boolean.TRUE.equals(session.getRevoked())
+                || session.getExpiresAt().isBefore(LocalDateTime.now())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid access token");
+        }
     }
 
     private Long organizationId(Long userId) {
@@ -176,6 +198,46 @@ public class AuthService {
         refreshTokenMapper.updateById(row);
     }
 
+    private Claims accessClaims(String authorization) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid access token");
+        }
+        String token = authorization.substring("Bearer ".length()).trim();
+        try {
+            return jwtService.parse(token);
+        } catch (JwtException | IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid access token");
+        }
+    }
+
+    private void revokeAccess(Claims access, Long userId) {
+        String jti = access.getId();
+        if (jti == null || jti.isBlank()) {
+            return;
+        }
+        AccessSession session = accessSessionMapper.selectById(jti);
+        if (session == null) {
+            session = new AccessSession();
+            session.setJti(jti);
+            session.setUserId(userId);
+            session.setExpiresAt(LocalDateTime.ofInstant(access.getExpiration().toInstant(), java.time.ZoneId.systemDefault()));
+            session.setRevoked(true);
+            accessSessionMapper.insert(session);
+            return;
+        }
+        session.setRevoked(true);
+        accessSessionMapper.updateById(session);
+    }
+
+    private void saveSession(Long userId, IssuedToken issued) {
+        AccessSession session = new AccessSession();
+        session.setJti(issued.getJti());
+        session.setUserId(userId);
+        session.setExpiresAt(issued.getExpiresAt());
+        session.setRevoked(false);
+        accessSessionMapper.insert(session);
+    }
+
     private String issueRefreshToken(Long userId) {
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
@@ -200,9 +262,10 @@ public class AuthService {
     }
 
     private AuthResponse toAuthResponse(AppUser user, Long orgId, String plan) {
-        String token = jwtService.createToken(user.getId(), user.getEmail(), user.getRole(), orgId, plan);
+        IssuedToken issued = jwtService.createToken(user.getId(), user.getEmail(), user.getRole(), orgId, plan);
+        saveSession(user.getId(), issued);
         AuthResponse res = new AuthResponse();
-        res.setAccessToken(token);
+        res.setAccessToken(issued.getToken());
         res.setRefreshToken(issueRefreshToken(user.getId()));
         res.setUserId(user.getId());
         res.setEmail(user.getEmail());

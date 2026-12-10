@@ -48,6 +48,7 @@ if [ "$HTTP_CODE" != "200" ]; then
   exit 1
 fi
 NEXT="$(printf '%s' "$HTTP_BODY" | json_get refreshToken)"
+NEXT_ACCESS="$(printf '%s' "$HTTP_BODY" | json_get accessToken)"
 if [ -z "$NEXT" ] || [ "$NEXT" = "$REFRESH" ]; then
   echo "FAIL refresh did not rotate the token $HTTP_BODY"
   exit 1
@@ -72,7 +73,22 @@ if [ "$HTTP_CODE" != "401" ]; then
 fi
 echo "PASS an unknown refresh token is rejected"
 
-http POST "$USER_URL/auth/logout" "{\"refreshToken\":\"$NEXT\"}"
+logout() {
+  local refresh="$1" access="$2"
+  local tmp status=0
+  tmp="$(mktemp)"
+  HTTP_CODE="000"
+  HTTP_BODY=""
+  HTTP_CODE="$(curl -sS --max-time 10 -o "$tmp" -w '%{http_code}' -X POST "$USER_URL/auth/logout" \
+    -H "Authorization: Bearer $access" \
+    -H 'Content-Type: application/json' \
+    -d "{\"refreshToken\":\"$refresh\"}")" || status=$?
+  HTTP_BODY="$(cat "$tmp" 2>/dev/null || true)"
+  rm -f "$tmp"
+  return "$status"
+}
+
+logout "$NEXT" "$NEXT_ACCESS"
 if [ "$HTTP_CODE" != "204" ]; then
   echo "FAIL logout HTTP $HTTP_CODE $HTTP_BODY"
   exit 1
@@ -84,7 +100,7 @@ if [ "$HTTP_CODE" != "401" ]; then
   echo "FAIL refresh after logout expected 401 got $HTTP_CODE $HTTP_BODY"
   exit 1
 fi
-http POST "$USER_URL/auth/logout" "{\"refreshToken\":\"$NEXT\"}"
+logout "$NEXT" "$NEXT_ACCESS"
 if [ "$HTTP_CODE" != "401" ]; then
   echo "FAIL second logout expected 401 got $HTTP_CODE $HTTP_BODY"
   exit 1

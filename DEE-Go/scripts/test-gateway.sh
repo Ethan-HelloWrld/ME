@@ -40,7 +40,8 @@ if [ "$HTTP_CODE" != "200" ]; then
   exit 1
 fi
 TOKEN="$(printf '%s' "$HTTP_BODY" | json_get accessToken)"
-if [ -z "$TOKEN" ]; then
+CUSTOMER_REFRESH="$(printf '%s' "$HTTP_BODY" | json_get refreshToken)"
+if [ -z "$TOKEN" ] || [ -z "$CUSTOMER_REFRESH" ]; then
   echo "FAIL register did not return an access token $HTTP_BODY"
   exit 1
 fi
@@ -199,3 +200,15 @@ if [ "$HTTP_CODE" != "403" ]; then
   exit 1
 fi
 echo "PASS a customer cannot start the live simulation"
+
+http_auth POST "$GATEWAY_URL/api/auth/logout" "$TOKEN" "{\"refreshToken\":\"$CUSTOMER_REFRESH\"}"
+if [ "$HTTP_CODE" != "204" ]; then
+  echo "FAIL logout HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+http_auth GET "$GATEWAY_URL/api/shipments/NO-SUCH" "$TOKEN"
+if [ "$HTTP_CODE" != "401" ]; then
+  echo "FAIL logged-out access token expected 401 got $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+echo "PASS a logged-out access token is rejected"

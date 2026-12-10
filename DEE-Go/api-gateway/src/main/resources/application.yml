@@ -11,6 +11,7 @@ server:
 deego:
   jwt:
     secret: ${JWT_SECRET:oYD4fKEQBqrqRq3ReyJC4PhCAQkZErl04IcK06MYzwE=}
+  user-service-url: ${USER_SERVICE_URL:http://localhost:8081}
 
 spring:
   application:

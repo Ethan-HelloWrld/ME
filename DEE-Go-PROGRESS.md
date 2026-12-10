@@ -77,7 +77,7 @@ Several processes stop halfway. A later status can still overwrite an earlier on
 |---|---|---|
 | Close a delivery | `DELIVERED`, `FAILED`, and `CANCELLED` stay closed. A later scan is rejected and is not stored. A different status is 409. Repeating the same closed status, or cancelling twice, returns the row. Rebuild shipment and tracking before this is live. | A cancel, a successful delivery, and a final failure close the row. Later scans and status patches are rejected. |
 | Who may do what | Through the gateway, a customer cannot open a shift, approve a plan, or change another organization's parcel. Warehouse, route, webhook, notification, simulation, and day-report posts are manager-only. Scans, chat, delays, and location still accept any logged-in user. Direct calls to ports 8081–8090 stay open. Rebuild the gateway before this is live. | Each write checks the role and the organization on the token. |
-| Login session | Register and login return an access token and a refresh token. Refresh rotates it. Logout revokes it. The access token still works until its 120 minutes are up. Rebuild user-service before this is live. | Login, refresh, and logout are one flow. A logged-out refresh token cannot mint another access token. |
+| Login session | Register and login return an access token and a refresh token. Logout revokes both. The gateway rejects a logged-out access token. A token issued before this change has no id and stays valid until it expires. Direct calls to ports 8081–8090 do not check the denylist. Rebuild user-service and the gateway before this is live. | Login, refresh, and logout are one flow. A logged-out access token cannot be used through the gateway. |
 | Forgot password | Login fails with 401 on a bad password. There is no reset request or reset link. | A user can ask for a reset, set a new password, and the old token stops working. |
 | Email | `EMAIL` is a legal channel. `POST /notifications` stores it as `SENT` immediately and does not send mail. Scans only write `WS`. | An `EMAIL` row is queued, handed to a mail provider, and marked `SENT` only after the provider accepts it. |
 | Delay all the way through | Clearing a breakdown puts the van back to `IN_USE` or `AVAILABLE`. It does not close the plan, the proposal, or the parcel's `DELAYED` status. | Clearing the incident, rejecting the plan, or finishing the new route leaves one agreed status on the parcel and the van. |
@@ -89,11 +89,9 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 **Confirm the last slice**
 
-- Rebuild the gateway. Warehouse, routing, notification, simulation, analytics, fleet, and ai-agent must already be up. Wait until health on 8080 is `UP`, then `bash DEE-Go/scripts/test-gateway.sh`.
+- Rebuild user-service and the gateway. Wait until health on 8081 and 8080 is `UP`, then `bash DEE-Go/scripts/test-auth.sh` and `bash DEE-Go/scripts/test-gateway.sh`. Shipment-service must already be up for the gateway check.
 
 **Close the processes above**
-
-- Reject an access token immediately on logout.
 - Forgot password.
 - Real email delivery, with `SENT` only after the provider accepts the message.
 - One outcome when a delay is cleared, rejected, or driven on the new route.
@@ -115,6 +113,27 @@ We will add to this list as we go. Order is not a promise of the next slice.
 ---
 
 ## Changelog
+
+### 2026-12-10 08:10 (UTC+8) — logout revokes the access token
+
+**Status:** The code is in the tree. Rebuild `user-service` and `api-gateway` before the suite logs out.
+
+**What it does**
+
+- A new access token carries an id. That id is stored until the token would have expired.
+- `POST /auth/logout` still takes the refresh token, and it requires `Authorization: Bearer` with the matching access token. Both are revoked.
+- The gateway asks user-service whether the id is still live. A revoked or unknown id is 401. If user-service does not answer, the gateway returns 503.
+- A token with no id, issued before this change, stays valid until it expires.
+- Calls straight to ports 8081–8090 do not check the denylist.
+
+**Verified**
+
+- `mvn -pl user-service,api-gateway -am -DskipTests compile` succeeded.
+
+**Scripts**
+
+- `test-auth.sh` logs out with both tokens.
+- `test-gateway.sh` uses the logged-out access token on a shipment read and expects 401.
 
 ### 2026-12-10 08:00 (UTC+8) — manager-only writes on the gateway
 
@@ -720,12 +739,12 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-10 08:00 UTC+8)
+## Current snapshot (as of 2026-12-10 08:10 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | Suite passed 2026-12-08 through signed webhook delivery. Webhook retry passed 2026-12-09. Later slices through the manager-only gateway posts are compiled and still need their rebuilds. |
+| Runnable & tested live | The suite passed 2026-12-10 through the manager-only gateway posts. Logout now revokes the access token in source and still needs a user-service and gateway rebuild. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
@@ -760,7 +779,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. First check is the gateway rebuild, then `test-gateway.sh`. Next is logout revoking the access token. Forgot password and email come after that.
+The working list is **To-do** at the top of this file. First check is the user-service and gateway rebuild, then `test-auth.sh` and `test-gateway.sh`. Next is forgot password, then email.
 
 ---
 

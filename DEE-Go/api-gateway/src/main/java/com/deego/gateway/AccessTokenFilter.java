@@ -4,9 +4,14 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import io.netty.channel.ChannelOption;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Locale;
 import javax.crypto.SecretKey;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.netty.http.client.HttpClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
@@ -28,9 +33,19 @@ public class AccessTokenFilter implements GlobalFilter, Ordered {
     static final String ORG_HEADER = "X-Deego-Organization-Id";
 
     private final SecretKey key;
+    private final WebClient userService;
 
-    public AccessTokenFilter(@Value("${deego.jwt.secret}") String secret) {
+    public AccessTokenFilter(
+            @Value("${deego.jwt.secret}") String secret,
+            @Value("${deego.user-service-url}") String userServiceUrl) {
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        HttpClient http = HttpClient.create()
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 3000)
+                .responseTimeout(Duration.ofSeconds(3));
+        this.userService = WebClient.builder()
+                .baseUrl(userServiceUrl)
+                .clientConnector(new ReactorClientHttpConnector(http))
+                .build();
     }
 
     @Override
@@ -52,7 +67,24 @@ public class AccessTokenFilter implements GlobalFilter, Ordered {
         if (!allowed(exchange.getRequest().getMethod(), path, role)) {
             return reject(exchange, HttpStatus.FORBIDDEN);
         }
-        return chain.filter(stamp(exchange, role, organizationId(claims)));
+        Long orgId = organizationId(claims);
+        String jti = claims.getId();
+        if (jti == null || jti.isBlank()) {
+            return chain.filter(stamp(exchange, role, orgId));
+        }
+        return userService.get()
+                .uri("/auth/sessions/{jti}", jti)
+                .exchangeToMono(response -> response.releaseBody().then(Mono.defer(() -> {
+                    int status = response.statusCode().value();
+                    if (status == 204) {
+                        return chain.filter(stamp(exchange, role, orgId));
+                    }
+                    if (status == 401) {
+                        return reject(exchange, HttpStatus.UNAUTHORIZED);
+                    }
+                    return reject(exchange, HttpStatus.SERVICE_UNAVAILABLE);
+                })))
+                .onErrorResume(ex -> reject(exchange, HttpStatus.SERVICE_UNAVAILABLE));
     }
 
     private boolean open(String path) {
@@ -133,7 +165,11 @@ public class AccessTokenFilter implements GlobalFilter, Ordered {
     }
 
     private Mono<Void> reject(ServerWebExchange exchange, HttpStatus status) {
-        String error = status == HttpStatus.FORBIDDEN ? "Forbidden" : "Unauthorized";
+        String error = switch (status) {
+            case FORBIDDEN -> "Forbidden";
+            case SERVICE_UNAVAILABLE -> "Unavailable";
+            default -> "Unauthorized";
+        };
         byte[] body = ("{\"error\":\"" + error + "\"}").getBytes(StandardCharsets.UTF_8);
         exchange.getResponse().setStatusCode(status);
         exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);

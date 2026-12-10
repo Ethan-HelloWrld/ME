@@ -5,8 +5,11 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Date;
 import java.util.Map;
+import java.util.UUID;
 import javax.crypto.SecretKey;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -24,19 +27,23 @@ public class JwtService {
         this.expireMinutes = expireMinutes;
     }
 
-    public String createToken(Long userId, String email, String role, Long orgId, String plan) {
+    public IssuedToken createToken(Long userId, String email, String role, Long orgId, String plan) {
         Instant now = Instant.now();
-        return Jwts.builder()
-                .subject(String.valueOf(userId))
+        Instant exp = now.plusSeconds(expireMinutes * 60);
+        String jti = UUID.randomUUID().toString();
+        String token = Jwts.builder()
                 .claims(Map.of(
                         "email", email,
                         "role", role,
                         "orgId", orgId == null ? -1 : orgId,
                         "plan", plan == null ? "" : plan))
+                .id(jti)
+                .subject(String.valueOf(userId))
                 .issuedAt(Date.from(now))
-                .expiration(Date.from(now.plusSeconds(expireMinutes * 60)))
+                .expiration(Date.from(exp))
                 .signWith(key)
                 .compact();
+        return new IssuedToken(token, jti, LocalDateTime.ofInstant(exp, ZoneId.systemDefault()));
     }
 
     public Claims parse(String token) {
