@@ -11,6 +11,9 @@ public class PlanResponse {
     private List<RankedParcel> rankedParcels;
     private List<DraftMessage> draftMessages;
     private Long proposedRouteId;
+    private String source;
+    private List<List<RankedParcel>> suggestions;
+    private Integer selectedSuggestion;
     private LocalDateTime createdAt;
     private LocalDateTime decidedAt;
     private Long decidedByUserId;
@@ -61,6 +64,30 @@ public class PlanResponse {
 
     public void setProposedRouteId(Long proposedRouteId) {
         this.proposedRouteId = proposedRouteId;
+    }
+
+    public String getSource() {
+        return source;
+    }
+
+    public void setSource(String source) {
+        this.source = source;
+    }
+
+    public List<List<RankedParcel>> getSuggestions() {
+        return suggestions;
+    }
+
+    public void setSuggestions(List<List<RankedParcel>> suggestions) {
+        this.suggestions = suggestions;
+    }
+
+    public Integer getSelectedSuggestion() {
+        return selectedSuggestion;
+    }
+
+    public void setSelectedSuggestion(Integer selectedSuggestion) {
+        this.selectedSuggestion = selectedSuggestion;
     }
 
     public LocalDateTime getCreatedAt() {

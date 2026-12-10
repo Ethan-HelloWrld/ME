@@ -118,7 +118,8 @@ public class AccessTokenFilter implements GlobalFilter, Ordered {
     private boolean managerPlan(HttpMethod method, String path) {
         return HttpMethod.POST.equals(method)
                 && path.startsWith("/api/ai/plans/")
-                && (path.endsWith("/approve") || path.endsWith("/reject") || path.endsWith("/apply"));
+                && (path.endsWith("/approve") || path.endsWith("/reject") || path.endsWith("/apply")
+                        || path.endsWith("/revise") || path.endsWith("/finish"));
     }
 
     private Claims claims(String token) {

@@ -13,6 +13,7 @@ public class CreatePlanRequest {
     private String reason;
     @NotEmpty
     private List<String> trackingNos;
+    private Boolean manual;
 
     public Long getIncidentId() {
         return incidentId;
@@ -36,5 +37,13 @@ public class CreatePlanRequest {
 
     public void setTrackingNos(List<String> trackingNos) {
         this.trackingNos = trackingNos;
+    }
+
+    public Boolean getManual() {
+        return manual;
+    }
+
+    public void setManual(Boolean manual) {
+        this.manual = manual;
     }
 }

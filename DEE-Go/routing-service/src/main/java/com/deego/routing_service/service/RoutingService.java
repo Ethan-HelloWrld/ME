@@ -27,15 +27,23 @@ import java.util.Map;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class RoutingService {
 
     private static final Logger log = LoggerFactory.getLogger(RoutingService.class);
+    private static final Set<String> CLOSED = Set.of("DELIVERED", "FAILED", "CANCELLED");
     private static final BigDecimal WAREHOUSE_LNG = new BigDecimal("121.4737000");
     private static final BigDecimal WAREHOUSE_LAT = new BigDecimal("31.2304000");
     private static final BigDecimal LNG_STEP = new BigDecimal("0.0100000");
@@ -46,17 +54,26 @@ public class RoutingService {
     private final ProposedRouteMapper proposedRouteMapper;
     private final NotificationClient notificationClient;
     private final ObjectMapper objectMapper;
+    private final RestClient http;
+    private final String shipmentUrl;
+    private final String trackingUrl;
 
     public RoutingService(DeliveryRouteMapper routeMapper,
             RouteStopMapper stopMapper,
             ProposedRouteMapper proposedRouteMapper,
             NotificationClient notificationClient,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            RestClient.Builder restClientBuilder,
+            @Value("${shipment.service-url:http://localhost:8082}") String shipmentUrl,
+            @Value("${tracking.service-url:http://localhost:8083}") String trackingUrl) {
         this.routeMapper = routeMapper;
         this.stopMapper = stopMapper;
         this.proposedRouteMapper = proposedRouteMapper;
         this.notificationClient = notificationClient;
         this.objectMapper = objectMapper;
+        this.http = restClientBuilder.build();
+        this.shipmentUrl = shipmentUrl;
+        this.trackingUrl = trackingUrl;
     }
 
     @Transactional
@@ -156,7 +173,15 @@ public class RoutingService {
         proposal.setStatus("APPROVED");
         proposal.setStopsJson(writeJson(stored));
         proposedRouteMapper.updateById(proposal);
-        notifyStops(proposal.getDelayPlanId(), stored.getTrackingNos());
+        List<String> trackingNos = List.copyOf(stored.getTrackingNos());
+        Long delayPlanId = proposal.getDelayPlanId();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                notifyStops(delayPlanId, trackingNos);
+                markDelayed(trackingNos);
+            }
+        });
         return toProposal(proposal);
     }
 
@@ -179,6 +204,49 @@ public class RoutingService {
             stopMapper.insert(stop);
         }
         return route;
+    }
+
+    private void markDelayed(List<String> trackingNos) {
+        for (String trackingNo : trackingNos) {
+            String status = shipmentStatus(trackingNo);
+            if (status == null || CLOSED.contains(status) || "DELAYED".equals(status)) {
+                continue;
+            }
+            try {
+                http.post()
+                        .uri(trackingUrl + "/tracking/events")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(Map.of(
+                                "trackingNo", trackingNo,
+                                "eventType", "DELAYED",
+                                "actorType", "SYSTEM"))
+                        .retrieve()
+                        .toBodilessEntity();
+            } catch (RuntimeException ex) {
+                log.warn("Could not mark {} delayed: {}", trackingNo, ex.toString());
+            }
+        }
+    }
+
+    private String shipmentStatus(String trackingNo) {
+        try {
+            Map<String, Object> body = http.get()
+                    .uri(shipmentUrl + "/shipments/" + trackingNo)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<Map<String, Object>>() {
+                    });
+            Object status = body == null ? null : body.get("status");
+            return status == null ? null : status.toString();
+        } catch (RestClientResponseException ex) {
+            if (ex.getStatusCode().value() == 404) {
+                return null;
+            }
+            log.warn("Could not read shipment {}: {}", trackingNo, ex.toString());
+            return null;
+        } catch (RuntimeException ex) {
+            log.warn("Could not read shipment {}: {}", trackingNo, ex.toString());
+            return null;
+        }
     }
 
     private void notifyStops(Long delayPlanId, List<String> trackingNos) {

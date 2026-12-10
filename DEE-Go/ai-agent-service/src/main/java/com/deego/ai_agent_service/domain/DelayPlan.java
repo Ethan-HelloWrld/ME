@@ -13,12 +13,16 @@ public class DelayPlan {
     private Long incidentId;
     private String rankedParcelsJson;
     private String assignmentsJson;
+    private String suggestionsJson;
+    private Integer selectedSuggestion;
+    private String source;
     private Long proposedRouteId;
     private String draftMessagesJson;
     private String status;
     private LocalDateTime createdAt;
     private LocalDateTime decidedAt;
     private Long decidedByUserId;
+    private LocalDateTime restoredAt;
 
     public Long getId() {
         return id;
@@ -50,6 +54,30 @@ public class DelayPlan {
 
     public void setAssignmentsJson(String assignmentsJson) {
         this.assignmentsJson = assignmentsJson;
+    }
+
+    public String getSuggestionsJson() {
+        return suggestionsJson;
+    }
+
+    public void setSuggestionsJson(String suggestionsJson) {
+        this.suggestionsJson = suggestionsJson;
+    }
+
+    public Integer getSelectedSuggestion() {
+        return selectedSuggestion;
+    }
+
+    public void setSelectedSuggestion(Integer selectedSuggestion) {
+        this.selectedSuggestion = selectedSuggestion;
+    }
+
+    public String getSource() {
+        return source;
+    }
+
+    public void setSource(String source) {
+        this.source = source;
     }
 
     public Long getProposedRouteId() {
@@ -98,5 +126,13 @@ public class DelayPlan {
 
     public void setDecidedByUserId(Long decidedByUserId) {
         this.decidedByUserId = decidedByUserId;
+    }
+
+    public LocalDateTime getRestoredAt() {
+        return restoredAt;
+    }
+
+    public void setRestoredAt(LocalDateTime restoredAt) {
+        this.restoredAt = restoredAt;
     }
 }

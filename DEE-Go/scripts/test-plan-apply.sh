@@ -161,7 +161,7 @@ if [ "$HTTP_CODE" != "200" ]; then
   exit 1
 fi
 REJECTED_ID="$(printf '%s' "$HTTP_BODY" | json_get id)"
-http POST "$AI_URL/plans/$REJECTED_ID/reject" "{\"decidedByUserId\":1}"
+http POST "$AI_URL/plans/$REJECTED_ID/reject" "{\"decidedByUserId\":1,\"anotherSuggestion\":false}"
 if [ "$HTTP_CODE" != "200" ]; then
   echo "FAIL reject HTTP $HTTP_CODE $HTTP_BODY"
   exit 1

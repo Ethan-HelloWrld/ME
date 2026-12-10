@@ -73,6 +73,8 @@ public class FleetController {
 
     @PostMapping("/delays/{id}/clear")
     public DelayResponse clearDelay(@PathVariable Long id) {
-        return fleetService.clearDelay(id);
+        DelayResponse response = fleetService.clearDelay(id);
+        fleetService.finishIncident(id);
+        return response;
     }
 }

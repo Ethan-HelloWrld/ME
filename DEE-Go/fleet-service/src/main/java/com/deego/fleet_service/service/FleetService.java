@@ -24,15 +24,20 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class FleetService {
 
+    private static final Logger log = LoggerFactory.getLogger(FleetService.class);
     private static final Set<String> REASONS = Set.of("BREAKDOWN", "TRAFFIC", "OTHER");
 
     private final CourierMapper courierMapper;
@@ -41,19 +46,25 @@ public class FleetService {
     private final DelayIncidentMapper delayIncidentMapper;
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
+    private final RestClient http;
+    private final String aiAgentUrl;
 
     public FleetService(CourierMapper courierMapper,
             VehicleMapper vehicleMapper,
             ShiftMapper shiftMapper,
             DelayIncidentMapper delayIncidentMapper,
             StringRedisTemplate redis,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            RestClient.Builder restClientBuilder,
+            @Value("${ai-agent.service-url:http://localhost:8088}") String aiAgentUrl) {
         this.courierMapper = courierMapper;
         this.vehicleMapper = vehicleMapper;
         this.shiftMapper = shiftMapper;
         this.delayIncidentMapper = delayIncidentMapper;
         this.redis = redis;
         this.objectMapper = objectMapper;
+        this.http = restClientBuilder.build();
+        this.aiAgentUrl = aiAgentUrl;
     }
 
     @Transactional
@@ -240,6 +251,17 @@ public class FleetService {
             vehicleMapper.updateById(vehicle);
         }
         return toDelay(incident);
+    }
+
+    public void finishIncident(Long incidentId) {
+        try {
+            http.post()
+                    .uri(aiAgentUrl + "/plans/incidents/" + incidentId + "/finish")
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RuntimeException ex) {
+            log.warn("Delay plan was not closed for incident {}: {}", incidentId, ex.toString());
+        }
     }
 
     private DelayIncident openIncident(Long shiftId) {
