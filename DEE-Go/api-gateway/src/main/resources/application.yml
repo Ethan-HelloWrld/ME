@@ -78,7 +78,7 @@ spring:
         - id: routing-service
           uri: lb://routing-service
           predicates:
-            - Path=/api/routing/**
+            - Path=/api/routes/**
           filters:
             - StripPrefix=1
         - id: notification-service
@@ -87,12 +87,19 @@ spring:
             - Path=/api/notifications/**
           filters:
             - StripPrefix=1
+        - id: notification-webhooks
+          uri: lb://notification-service
+          predicates:
+            - Path=/api/webhooks/**
+          filters:
+            - StripPrefix=1
         - id: ai-agent-service
           uri: lb://ai-agent-service
           predicates:
             - Path=/api/ai/**
           filters:
-            - StripPrefix=1
+            # /api/ai/plans/1/approve -> /plans/1/approve
+            - StripPrefix=2
         - id: analytics-service
           uri: lb://analytics-service
           predicates:
@@ -102,7 +109,7 @@ spring:
         - id: simulation-service
           uri: lb://simulation-service
           predicates:
-            - Path=/api/simulation/**
+            - Path=/api/simulations/**
           filters:
             - StripPrefix=1
 

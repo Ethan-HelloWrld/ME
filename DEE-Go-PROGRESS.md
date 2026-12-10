@@ -76,7 +76,7 @@ Several processes stop halfway. A later status can still overwrite an earlier on
 | Process | What the code does now | What it should do |
 |---|---|---|
 | Close a delivery | `DELIVERED`, `FAILED`, and `CANCELLED` stay closed. A later scan is rejected and is not stored. A different status is 409. Repeating the same closed status, or cancelling twice, returns the row. Rebuild shipment and tracking before this is live. | A cancel, a successful delivery, and a final failure close the row. Later scans and status patches are rejected. |
-| Who may do what | Through the gateway, a customer cannot open a shift, approve a plan, or change another organization's parcel. Booking stores the token's organization. Other `/api` routes still accept any logged-in user. Direct calls to ports 8081–8090 stay open. Rebuild the gateway and shipment-service before this is live. | Each write checks the role and the organization on the token. |
+| Who may do what | Through the gateway, a customer cannot open a shift, approve a plan, or change another organization's parcel. Warehouse, route, webhook, notification, simulation, and day-report posts are manager-only. Scans, chat, delays, and location still accept any logged-in user. Direct calls to ports 8081–8090 stay open. Rebuild the gateway before this is live. | Each write checks the role and the organization on the token. |
 | Login session | Register and login return an access token and a refresh token. Refresh rotates it. Logout revokes it. The access token still works until its 120 minutes are up. Rebuild user-service before this is live. | Login, refresh, and logout are one flow. A logged-out refresh token cannot mint another access token. |
 | Forgot password | Login fails with 401 on a bad password. There is no reset request or reset link. | A user can ask for a reset, set a new password, and the old token stops working. |
 | Email | `EMAIL` is a legal channel. `POST /notifications` stores it as `SENT` immediately and does not send mail. Scans only write `WS`. | An `EMAIL` row is queued, handed to a mail provider, and marked `SENT` only after the provider accepts it. |
@@ -89,11 +89,10 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 **Confirm the last slice**
 
-- Rebuild the gateway and shipment-service. Fleet and ai-agent must already be up. Wait until health on 8080 and 8082 is `UP`, then `bash DEE-Go/scripts/test-gateway.sh`.
+- Rebuild the gateway. Warehouse, routing, notification, simulation, analytics, fleet, and ai-agent must already be up. Wait until health on 8080 is `UP`, then `bash DEE-Go/scripts/test-gateway.sh`.
 
 **Close the processes above**
 
-- Role checks on the remaining `/api` writes: warehouse, routing, webhooks, simulation, and analytics.
 - Reject an access token immediately on logout.
 - Forgot password.
 - Real email delivery, with `SENT` only after the provider accepts the message.
@@ -116,6 +115,25 @@ We will add to this list as we go. Order is not a promise of the next slice.
 ---
 
 ## Changelog
+
+### 2026-12-10 08:00 (UTC+8) — manager-only writes on the gateway
+
+**Status:** The code is in the tree. Rebuild `api-gateway` before the suite checks these posts.
+
+**What it does**
+
+- A customer or a courier who posts to warehouse, routes, webhooks, notifications, simulations, or analytics days gets 403. A manager is allowed through.
+- Reads on those paths stay open to any logged-in user.
+- Gateway paths now match the controllers: `/api/routes`, `/api/simulations`, and `/api/webhooks`. `/api/ai/plans/...` drops the extra `/ai` segment so plan approval reaches ai-agent.
+- Scans, chat, fleet delays, and courier location are unchanged.
+
+**Verified**
+
+- `mvn -pl api-gateway -am -DskipTests compile` succeeded.
+
+**Scripts**
+
+- `test-gateway.sh` expects 403 from a customer and a courier, and 400 from a manager, for one incomplete post in each of the six areas. A customer live simulation is 403 and is not started.
 
 ### 2026-12-09 11:19 (UTC+8) — the gateway checks role and organization
 
@@ -702,12 +720,12 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-09 11:19 UTC+8)
+## Current snapshot (as of 2026-12-10 08:00 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | Suite passed 2026-12-08 through signed webhook delivery. Webhook retry passed 2026-12-09. Closing a shipment, login refresh, the gateway token check, and the first role checks are compiled and still need their rebuilds. |
+| Runnable & tested live | Suite passed 2026-12-08 through signed webhook delivery. Webhook retry passed 2026-12-09. Later slices through the manager-only gateway posts are compiled and still need their rebuilds. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
@@ -742,7 +760,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. First check is the gateway and shipment rebuild, then `test-gateway.sh`. Next is the same role check on the remaining writes, then logout revoking the access token. Forgot password and email come after that.
+The working list is **To-do** at the top of this file. First check is the gateway rebuild, then `test-gateway.sh`. Next is logout revoking the access token. Forgot password and email come after that.
 
 ---
 

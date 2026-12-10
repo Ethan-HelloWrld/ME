@@ -165,3 +165,37 @@ if [ "$(printf '%s' "$HTTP_BODY" | json_get status)" != "CANCELLED" ]; then
   exit 1
 fi
 echo "PASS the owning manager can cancel the parcel"
+
+manager_only() {
+  local name="$1" url="$2" body="$3"
+  http_auth POST "$url" "$TOKEN" "$body"
+  if [ "$HTTP_CODE" != "403" ]; then
+    echo "FAIL customer $name expected 403 got $HTTP_CODE $HTTP_BODY"
+    exit 1
+  fi
+  http_auth POST "$url" "$COURIER" "$body"
+  if [ "$HTTP_CODE" != "403" ]; then
+    echo "FAIL courier $name expected 403 got $HTTP_CODE $HTTP_BODY"
+    exit 1
+  fi
+  http_auth POST "$url" "$MANAGER" "$body"
+  if [ "$HTTP_CODE" != "400" ]; then
+    echo "FAIL manager $name expected 400 got $HTTP_CODE $HTTP_BODY"
+    exit 1
+  fi
+  echo "PASS $name is manager-only"
+}
+
+manager_only warehouse "$GATEWAY_URL/api/warehouse" '{}'
+manager_only route "$GATEWAY_URL/api/routes" '{}'
+manager_only webhook "$GATEWAY_URL/api/webhooks" '{}'
+manager_only notification "$GATEWAY_URL/api/notifications" '{}'
+manager_only simulation "$GATEWAY_URL/api/simulations" '{"scriptVersion":"nope"}'
+manager_only "day report" "$GATEWAY_URL/api/analytics/days" '{}'
+
+http_auth POST "$GATEWAY_URL/api/simulations/live" "$TOKEN"
+if [ "$HTTP_CODE" != "403" ]; then
+  echo "FAIL customer live simulation expected 403 got $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+echo "PASS a customer cannot start the live simulation"
