@@ -81,6 +81,16 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- Amazon SES. Credentials and the from-address are set later. -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>sesv2</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>url-connection-client</artifactId>
+        </dependency>
+
         <!-- DotEnv: Load .env files in development -->
         <dependency>
             <groupId>io.github.cdimascio</groupId>

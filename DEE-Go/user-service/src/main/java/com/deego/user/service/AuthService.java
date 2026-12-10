@@ -1,10 +1,12 @@
 package com.deego.user.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.deego.user.domain.AccessSession;
 import com.deego.user.domain.AppUser;
 import com.deego.user.domain.Organization;
 import com.deego.user.domain.OrganizationMember;
+import com.deego.user.domain.PasswordReset;
 import com.deego.user.domain.RefreshToken;
 import com.deego.user.dto.AuthResponse;
 import com.deego.user.dto.LoginRequest;
@@ -12,7 +14,9 @@ import com.deego.user.dto.RegisterRequest;
 import com.deego.user.mapper.AccessSessionMapper;
 import com.deego.user.mapper.AppUserMapper;
 import com.deego.user.mapper.OrganizationMapper;
+import com.deego.user.mail.SesMailSender;
 import com.deego.user.mapper.OrganizationMemberMapper;
+import com.deego.user.mapper.PasswordResetMapper;
 import com.deego.user.mapper.RefreshTokenMapper;
 import com.deego.user.security.IssuedToken;
 import com.deego.user.security.JwtService;
@@ -25,6 +29,8 @@ import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -34,14 +40,18 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class AuthService {
 
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
     private static final Set<String> ROLES = Set.of("CUSTOMER", "COURIER", "MANAGER");
     private static final int REFRESH_DAYS = 14;
+    private static final int RESET_MINUTES = 15;
 
     private final AppUserMapper userMapper;
     private final OrganizationMapper organizationMapper;
     private final OrganizationMemberMapper memberMapper;
     private final RefreshTokenMapper refreshTokenMapper;
     private final AccessSessionMapper accessSessionMapper;
+    private final PasswordResetMapper passwordResetMapper;
+    private final SesMailSender mailSender;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final SecureRandom random = new SecureRandom();
@@ -52,6 +62,8 @@ public class AuthService {
             OrganizationMemberMapper memberMapper,
             RefreshTokenMapper refreshTokenMapper,
             AccessSessionMapper accessSessionMapper,
+            PasswordResetMapper passwordResetMapper,
+            SesMailSender mailSender,
             PasswordEncoder passwordEncoder,
             JwtService jwtService) {
         this.userMapper = userMapper;
@@ -59,6 +71,8 @@ public class AuthService {
         this.memberMapper = memberMapper;
         this.refreshTokenMapper = refreshTokenMapper;
         this.accessSessionMapper = accessSessionMapper;
+        this.passwordResetMapper = passwordResetMapper;
+        this.mailSender = mailSender;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
     }
@@ -153,6 +167,40 @@ public class AuthService {
         revokeAccess(access, row.getUserId());
     }
 
+    public void sendResetMail(String email, String token) {
+        if (token == null || email == null || email.isBlank()) {
+            return;
+        }
+        try {
+            mailSender.send(
+                    email.trim().toLowerCase(),
+                    "Reset your DEE-Go password",
+                    "Use this code to set a new password. It expires in 15 minutes.\n\n" + token);
+        } catch (RuntimeException ex) {
+            log.warn("Password reset mail was not accepted: {}", ex.toString());
+        }
+    }
+
+    @Transactional
+    public void reset(String token, String password) {
+        PasswordReset row = passwordResetMapper.selectOne(
+                new LambdaQueryWrapper<PasswordReset>()
+                        .eq(PasswordReset::getTokenHash, sha256(token.trim()))
+                        .isNull(PasswordReset::getUsedAt));
+        if (row == null || row.getExpiresAt().isBefore(LocalDateTime.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid reset token");
+        }
+        AppUser user = userMapper.selectById(row.getUserId());
+        if (user == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid reset token");
+        }
+        user.setPasswordHash(passwordEncoder.encode(password));
+        userMapper.updateById(user);
+        row.setUsedAt(LocalDateTime.now());
+        passwordResetMapper.updateById(row);
+        revokeAll(user.getId());
+    }
+
     public void requireLiveAccess(String jti) {
         AccessSession session = accessSessionMapper.selectById(jti);
         if (session == null || Boolean.TRUE.equals(session.getRevoked())
@@ -191,6 +239,41 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid refresh token");
         }
         return row;
+    }
+
+    @Transactional
+    public String prepareReset(String email) {
+        if (email == null || email.isBlank()) {
+            return null;
+        }
+        AppUser user = userMapper.selectOne(
+                new LambdaQueryWrapper<AppUser>().eq(AppUser::getEmail, email.trim().toLowerCase()));
+        if (user == null || !Boolean.TRUE.equals(user.getEnabled())) {
+            return null;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        passwordResetMapper.update(null, new LambdaUpdateWrapper<PasswordReset>()
+                .eq(PasswordReset::getUserId, user.getId())
+                .isNull(PasswordReset::getUsedAt)
+                .set(PasswordReset::getUsedAt, now));
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        String token = HexFormat.of().formatHex(bytes);
+        PasswordReset row = new PasswordReset();
+        row.setUserId(user.getId());
+        row.setTokenHash(sha256(token));
+        row.setExpiresAt(now.plusMinutes(RESET_MINUTES));
+        passwordResetMapper.insert(row);
+        return token;
+    }
+
+    private void revokeAll(Long userId) {
+        refreshTokenMapper.update(null, new LambdaUpdateWrapper<RefreshToken>()
+                .eq(RefreshToken::getUserId, userId)
+                .set(RefreshToken::getRevoked, true));
+        accessSessionMapper.update(null, new LambdaUpdateWrapper<AccessSession>()
+                .eq(AccessSession::getUserId, userId)
+                .set(AccessSession::getRevoked, true));
     }
 
     private void revoke(RefreshToken row) {

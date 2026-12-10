@@ -106,3 +106,27 @@ if [ "$HTTP_CODE" != "401" ]; then
   exit 1
 fi
 echo "PASS a logged-out refresh token cannot be used again"
+
+http POST "$USER_URL/auth/forgot" "{\"email\":\"nobody.${STAMP}@deego.test\"}"
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL unknown forgot expected 200 got $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+http POST "$USER_URL/auth/forgot" "{\"email\":\"$EMAIL\"}"
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL forgot HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+echo "PASS forgot password accepts a known and an unknown email"
+
+http POST "$USER_URL/auth/reset" "{\"token\":\"not-a-reset-token\",\"password\":\"secret12\"}"
+if [ "$HTTP_CODE" != "400" ]; then
+  echo "FAIL bad reset token expected 400 got $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+http POST "$USER_URL/auth/reset" "{\"token\":\"not-a-reset-token\",\"password\":\"short\"}"
+if [ "$HTTP_CODE" != "400" ]; then
+  echo "FAIL short reset password expected 400 got $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+echo "PASS a bad reset token is rejected"

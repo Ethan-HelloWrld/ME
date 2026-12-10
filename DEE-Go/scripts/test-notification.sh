@@ -69,3 +69,20 @@ if [ "$MATCH" != "yes" ]; then
   exit 1
 fi
 echo "PASS scan stored a SENT in-app notification"
+
+http POST "$NOTIFY_URL/notifications" "{
+  \"channel\": \"EMAIL\",
+  \"target\": \"$EMAIL\",
+  \"templateKey\": \"PARCEL_UPDATE\",
+  \"payloadJson\": \"{\\\"trackingNo\\\":\\\"$TRACKING\\\"}\"
+}"
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL email notification HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+EMAIL_STATUS="$(printf '%s' "$HTTP_BODY" | json_get status)"
+if [ "$EMAIL_STATUS" != "SENT" ] && [ "$EMAIL_STATUS" != "FAILED" ]; then
+  echo "FAIL email status expected SENT or FAILED got $HTTP_BODY"
+  exit 1
+fi
+echo "PASS customer email is $EMAIL_STATUS"

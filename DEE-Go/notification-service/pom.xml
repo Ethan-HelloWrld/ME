@@ -44,6 +44,16 @@
             <artifactId>spring-cloud-starter-openfeign</artifactId>
         </dependency>
 
+        <!-- Amazon SES. Credentials and the from-address are set later. -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>sesv2</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>url-connection-client</artifactId>
+        </dependency>
+
         <!-- Database: MySQL driver, Flyway migrations, MyBatis-Plus -->
         <dependency>
             <groupId>com.mysql</groupId>

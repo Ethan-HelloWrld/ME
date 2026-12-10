@@ -4,12 +4,15 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.deego.notification.domain.NotificationOutbox;
 import com.deego.notification.dto.CreateNotificationRequest;
 import com.deego.notification.dto.NotificationResponse;
+import com.deego.notification.mail.SesMailSender;
 import com.deego.notification.mapper.NotificationOutboxMapper;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -17,12 +20,15 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class NotificationService {
 
+    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
     private static final Set<String> CHANNELS = Set.of("SMS", "EMAIL", "WS", "WEBHOOK");
 
     private final NotificationOutboxMapper outboxMapper;
+    private final SesMailSender mailSender;
 
-    public NotificationService(NotificationOutboxMapper outboxMapper) {
+    public NotificationService(NotificationOutboxMapper outboxMapper, SesMailSender mailSender) {
         this.outboxMapper = outboxMapper;
+        this.mailSender = mailSender;
     }
 
     public NotificationResponse record(CreateNotificationRequest request) {
@@ -36,11 +42,29 @@ public class NotificationService {
         row.setTarget(request.getTarget().trim());
         row.setTemplateKey(request.getTemplateKey());
         row.setPayloadJson(request.getPayloadJson());
-        row.setStatus("SENT");
         row.setCreatedAt(now);
-        row.setSentAt(now);
+        if ("EMAIL".equals(channel)) {
+            deliverEmail(row, now);
+        } else {
+            row.setStatus("SENT");
+            row.setSentAt(now);
+        }
         outboxMapper.insert(row);
         return toResponse(row);
+    }
+
+    private void deliverEmail(NotificationOutbox row, LocalDateTime now) {
+        String subject = row.getTemplateKey() == null || row.getTemplateKey().isBlank()
+                ? "DEE-Go"
+                : row.getTemplateKey();
+        try {
+            mailSender.send(row.getTarget(), subject, row.getPayloadJson());
+            row.setStatus("SENT");
+            row.setSentAt(now);
+        } catch (RuntimeException ex) {
+            log.warn("Email to {} was not accepted: {}", row.getTarget(), ex.toString());
+            row.setStatus("FAILED");
+        }
     }
 
     public List<NotificationResponse> list(String target) {

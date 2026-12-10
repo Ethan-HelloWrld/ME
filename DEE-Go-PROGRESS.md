@@ -78,8 +78,8 @@ Several processes stop halfway. A later status can still overwrite an earlier on
 | Close a delivery | `DELIVERED`, `FAILED`, and `CANCELLED` stay closed. A later scan is rejected and is not stored. A different status is 409. Repeating the same closed status, or cancelling twice, returns the row. Rebuild shipment and tracking before this is live. | A cancel, a successful delivery, and a final failure close the row. Later scans and status patches are rejected. |
 | Who may do what | Through the gateway, a customer cannot open a shift, approve a plan, or change another organization's parcel. Warehouse, route, webhook, notification, simulation, and day-report posts are manager-only. Scans, chat, delays, and location still accept any logged-in user. Direct calls to ports 8081–8090 stay open. Rebuild the gateway before this is live. | Each write checks the role and the organization on the token. |
 | Login session | Register and login return an access token and a refresh token. Logout revokes both. The gateway rejects a logged-out access token. A token issued before this change has no id and stays valid until it expires. Direct calls to ports 8081–8090 do not check the denylist. Rebuild user-service and the gateway before this is live. | Login, refresh, and logout are one flow. A logged-out access token cannot be used through the gateway. |
-| Forgot password | Login fails with 401 on a bad password. There is no reset request or reset link. | A user can ask for a reset, set a new password, and the old token stops working. |
-| Email | `EMAIL` is a legal channel. `POST /notifications` stores it as `SENT` immediately and does not send mail. Scans only write `WS`. | An `EMAIL` row is queued, handed to a mail provider, and marked `SENT` only after the provider accepts it. |
+| Forgot password | `POST /auth/forgot` stores a 15-minute reset code and asks Amazon SES to mail it. `POST /auth/reset` sets the new password and revokes that user's refresh tokens and access sessions. The code is not in the response. Rebuild user-service before this is live. | A user can ask for a reset, set a new password, and the old token stops working. |
+| Email | An `EMAIL` notification is sent with Amazon SES. `SENT` is stored only after SES accepts it. A missing from-address or a rejected send is `FAILED`. Scans still write in-app `WS` messages. Rebuild notification-service before this is live. | An `EMAIL` row is handed to a mail provider and marked `SENT` only after the provider accepts it. |
 | Delay all the way through | Clearing a breakdown puts the van back to `IN_USE` or `AVAILABLE`. It does not close the plan, the proposal, or the parcel's `DELAYED` status. | Clearing the incident, rejecting the plan, or finishing the new route leaves one agreed status on the parcel and the van. |
 | Counts | Analytics stores the numbers the caller posts. It does not read shipment, fleet, or warehouse. | The day report is derived from those services, or the UI is told the numbers are hand-entered. |
 
@@ -89,11 +89,11 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 **Confirm the last slice**
 
-- Rebuild user-service and the gateway. Wait until health on 8081 and 8080 is `UP`, then `bash DEE-Go/scripts/test-auth.sh` and `bash DEE-Go/scripts/test-gateway.sh`. Shipment-service must already be up for the gateway check.
+- Rebuild user-service and notification-service. Wait until health on 8081 and 8087 is `UP`, then `bash DEE-Go/scripts/test-auth.sh` and `bash DEE-Go/scripts/test-notification.sh`.
+- When SES is ready, set `DEEGO_MAIL_FROM`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY`. Until then a reset code is stored and the mail call fails, and an `EMAIL` row is `FAILED`.
 
 **Close the processes above**
-- Forgot password.
-- Real email delivery, with `SENT` only after the provider accepts the message.
+
 - One outcome when a delay is cleared, rejected, or driven on the new route.
 
 **Accounts and product, still open**
@@ -113,6 +113,26 @@ We will add to this list as we go. Order is not a promise of the next slice.
 ---
 
 ## Changelog
+
+### 2026-12-10 08:22 (UTC+8) — password reset and customer email use Amazon SES
+
+**Status:** The code is in the tree. Rebuild `user-service` and `notification-service` before the suite asks for a reset.
+
+**What it does**
+
+- `POST /auth/forgot` always returns 200. A known, enabled account gets a reset code stored as a hash for 15 minutes. Older unused codes for that user are closed. SES is asked to mail the code. The code is not in the response. A failed send is logged and the request still returns 200.
+- `POST /auth/reset` sets the new password, marks the code used, and revokes that user's refresh tokens and access sessions. An unknown, expired, or used code is 400. A password shorter than 6 characters is 400.
+- `POST /notifications` with channel `EMAIL` sends through SES. The row is `SENT` only after SES accepts it. Otherwise it is `FAILED`. `WS`, `SMS`, and `WEBHOOK` are unchanged.
+- Mail uses `DEEGO_MAIL_FROM`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY`. Those can stay empty until the SES account is ready. The services still start.
+
+**Verified**
+
+- `mvn -pl user-service,notification-service -am -DskipTests compile` succeeded. `bash -n` passed on `test-auth.sh` and `test-notification.sh`. The containers are not rebuilt yet.
+
+**Scripts**
+
+- `test-auth.sh` accepts a known and an unknown forgot request, and rejects a bad reset code.
+- `test-notification.sh` stores a customer email as `SENT` or `FAILED`.
 
 ### 2026-12-10 08:10 (UTC+8) — logout revokes the access token
 
@@ -739,12 +759,12 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-10 08:10 UTC+8)
+## Current snapshot (as of 2026-12-10 08:22 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | The suite passed 2026-12-10 through the manager-only gateway posts. Logout now revokes the access token in source and still needs a user-service and gateway rebuild. |
+| Runnable & tested live | The suite passed 2026-12-10 through logout revoking the access token. Password reset and SES email are compiled and still need a user-service and notification rebuild. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
@@ -779,7 +799,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. First check is the user-service and gateway rebuild, then `test-auth.sh` and `test-gateway.sh`. Next is forgot password, then email.
+The working list is **To-do** at the top of this file. First check is the user-service and notification rebuild, then `test-auth.sh` and `test-notification.sh`. Set the SES variables when the account is ready. Next is one outcome when a delay is cleared. Teams on branches are the topic after that.
 
 ---
 

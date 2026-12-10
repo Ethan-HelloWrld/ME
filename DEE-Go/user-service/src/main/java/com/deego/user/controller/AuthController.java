@@ -1,13 +1,16 @@
 package com.deego.user.controller;
 
 import com.deego.user.dto.AuthResponse;
+import com.deego.user.dto.ForgotRequest;
 import com.deego.user.dto.LoginRequest;
 import com.deego.user.dto.RefreshRequest;
 import com.deego.user.dto.RegisterRequest;
+import com.deego.user.dto.ResetRequest;
 import com.deego.user.service.AuthService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -48,6 +51,19 @@ public class AuthController {
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @Valid @RequestBody RefreshRequest request) {
         authService.logout(request.getRefreshToken(), authorization);
+    }
+
+    @PostMapping("/forgot")
+    public ResponseEntity<Void> forgot(@Valid @RequestBody ForgotRequest request) {
+        String token = authService.prepareReset(request.getEmail());
+        authService.sendResetMail(request.getEmail(), token);
+        return ResponseEntity.ok().build();
+    }
+
+    @PostMapping("/reset")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void reset(@Valid @RequestBody ResetRequest request) {
+        authService.reset(request.getToken(), request.getPassword());
     }
 
     @GetMapping("/sessions/{jti}")
