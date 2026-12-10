@@ -52,6 +52,7 @@ public class AuthService {
     private final AccessSessionMapper accessSessionMapper;
     private final PasswordResetMapper passwordResetMapper;
     private final SesMailSender mailSender;
+    private final BranchService branchService;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final SecureRandom random = new SecureRandom();
@@ -64,6 +65,7 @@ public class AuthService {
             AccessSessionMapper accessSessionMapper,
             PasswordResetMapper passwordResetMapper,
             SesMailSender mailSender,
+            BranchService branchService,
             PasswordEncoder passwordEncoder,
             JwtService jwtService) {
         this.userMapper = userMapper;
@@ -73,6 +75,7 @@ public class AuthService {
         this.accessSessionMapper = accessSessionMapper;
         this.passwordResetMapper = passwordResetMapper;
         this.mailSender = mailSender;
+        this.branchService = branchService;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
     }
@@ -115,6 +118,7 @@ public class AuthService {
             member.setUserId(user.getId());
             member.setMemberRole("OWNER");
             memberMapper.insert(member);
+            branchService.openMainBranch(orgId, user.getId());
         }
 
         return toAuthResponse(user, orgId, plan);
@@ -355,6 +359,8 @@ public class AuthService {
         res.setRole(user.getRole());
         res.setOrganizationId(orgId);
         res.setPlan(plan);
+        res.setBranchId(branchService.branchIdFor(user.getId()));
+        res.setTeamId(branchService.teamIdFor(user.getId()));
         return res;
     }
 }

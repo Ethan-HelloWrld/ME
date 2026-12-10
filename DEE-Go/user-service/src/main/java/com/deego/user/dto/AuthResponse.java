@@ -10,6 +10,8 @@ public class AuthResponse {
     private String role;
     private Long organizationId;
     private String plan;
+    private Long branchId;
+    private Long teamId;
 
     public String getAccessToken() {
         return accessToken;
@@ -73,5 +75,21 @@ public class AuthResponse {
 
     public void setPlan(String plan) {
         this.plan = plan;
+    }
+
+    public Long getBranchId() {
+        return branchId;
+    }
+
+    public void setBranchId(Long branchId) {
+        this.branchId = branchId;
+    }
+
+    public Long getTeamId() {
+        return teamId;
+    }
+
+    public void setTeamId(Long teamId) {
+        this.teamId = teamId;
     }
 }

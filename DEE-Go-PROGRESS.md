@@ -80,7 +80,7 @@ Several processes stop halfway. A later status can still overwrite an earlier on
 | Login session | Register and login return an access token and a refresh token. Logout revokes both. The gateway rejects a logged-out access token. A token issued before this change has no id and stays valid until it expires. Direct calls to ports 8081–8090 do not check the denylist. Rebuild user-service and the gateway before this is live. | Login, refresh, and logout are one flow. A logged-out access token cannot be used through the gateway. |
 | Forgot password | `POST /auth/forgot` stores a 15-minute reset code and asks Amazon SES to mail it. `POST /auth/reset` sets the new password and revokes that user's refresh tokens and access sessions. The code is not in the response. The suite passed. | A user can ask for a reset, set a new password, and the old token stops working. |
 | Email | An `EMAIL` notification is sent with Amazon SES. `SENT` is stored only after SES accepts it. A missing from-address or a rejected send is `FAILED`. Scans still write in-app `WS` messages. The suite passed. | An `EMAIL` row is handed to a mail provider and marked `SENT` only after the provider accepts it. |
-| Delay all the way through | Rejecting a plan asks for other stop orders or a manual order. Applying the chosen order marks those parcels `DELAYED` and records the scan. Clearing the incident restores the van, returns those parcels to `OUT_FOR_DELIVERY`, and refuses a new plan. Rebuild fleet, routing, ai-agent, and the gateway before this is live. | Clearing the incident, rejecting the plan, or finishing the new route leaves one agreed status on the parcel and the van. |
+| Delay all the way through | Rejecting a plan asks for other stop orders or a manual order. Applying the chosen order marks those parcels `DELAYED` and records the scan. Clearing the incident restores the van, returns those parcels to `OUT_FOR_DELIVERY`, and refuses a new plan. The suite passed. | Clearing the incident, rejecting the plan, or finishing the new route leaves one agreed status on the parcel and the van. |
 | Counts | Analytics stores the numbers the caller posts. It does not read shipment, fleet, or warehouse. | The day report is derived from those services, or the UI is told the numbers are hand-entered. |
 
 ## To-do
@@ -89,11 +89,11 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 **Confirm the last slice**
 
-- Rebuild fleet-service, routing-service, ai-agent-service, and the gateway. Wait until health on 8085, 8086, 8088, and 8080 is `UP`, then `bash DEE-Go/scripts/test-delay-outcome.sh`. `test-plan.sh` and `test-plan-apply.sh` cover the older plan checks.
+- Rebuild user-service. Wait until health on 8081 is `UP`, then `bash DEE-Go/scripts/test-auth.sh`. Register should return a main branch and a team.
 
 **Close the processes above**
 
-- Delay outcome is written and still needs that rebuild.
+- Invites, then email verification and Turnstile, then branch rules on accounts and on parcels. The model is in the frontend notes.
 
 **When the SES account is ready**
 
@@ -117,9 +117,23 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 ## Changelog
 
+### 2026-12-10 09:26 (UTC+8) — an organization opens on a main branch
+
+**Status:** The code is in the tree. Rebuild user-service before the suite checks the main branch.
+
+**What it does**
+
+- Registering an organization also creates one main branch named Main, one team on that branch, and puts the registering user on the team as `OWNER`.
+- Login and refresh return `branchId` and `teamId`. `GET /auth/organizations/{id}/branches` lists that branch and its team.
+- This does not change who may register, and it does not scope parcels yet. Invites, Turnstile, and branch rules are the next slices. The screen notes are in `DEE-Go-Frontend-Vision.md`.
+
+**Verified**
+
+- `mvn -pl user-service -am -DskipTests compile` succeeded. `bash -n` passed on `test-auth.sh`. The container is not rebuilt yet.
+
 ### 2026-12-10 08:44 (UTC+8) — a delay ends on the van and the parcels
 
-**Status:** The code is in the tree. Rebuild fleet-service, routing-service, ai-agent-service, and the gateway before the suite checks a delay ending.
+**Status:** Live. The user ran the suite and it passed.
 
 **What it does**
 
@@ -131,7 +145,7 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 **Verified**
 
-- `mvn -pl fleet-service,routing-service,ai-agent-service,api-gateway -am -DskipTests compile` succeeded. `bash -n` passed on `test-delay-outcome.sh`, `test-plan.sh`, and `test-plan-apply.sh`. The containers are not rebuilt yet.
+- `mvn -pl fleet-service,routing-service,ai-agent-service,api-gateway -am -DskipTests compile` succeeded. The user rebuilt those services and `test-delay-outcome.sh` passed with the rest of the suite.
 
 ### 2026-12-10 08:22 (UTC+8) — password reset and customer email use Amazon SES
 
@@ -778,12 +792,12 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-10 08:44 UTC+8)
+## Current snapshot (as of 2026-12-10 09:26 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | The suite passed 2026-12-10 through password reset and SES email. A delay ending on the parcels is compiled and still needs a fleet, routing, ai-agent, and gateway rebuild. |
+| Runnable & tested live | The suite passed 2026-12-10 through a delay ending on the van and the parcels. A new organization now opens a main branch in source, and that still needs a user-service rebuild. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
@@ -818,7 +832,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. Password reset and customer email passed. Next check is the delay-outcome rebuild, then `test-delay-outcome.sh`. Teams on branches come after that.
+The working list is **To-do** at the top of this file. The delay ending passed. Next check is the user-service rebuild, then `test-auth.sh`. After that: invites, then email verification and Turnstile, then branch rules on accounts and parcels.
 
 ---
 

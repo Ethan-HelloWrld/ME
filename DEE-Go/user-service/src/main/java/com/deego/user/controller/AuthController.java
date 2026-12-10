@@ -1,6 +1,8 @@
 package com.deego.user.controller;
 
 import com.deego.user.dto.AuthResponse;
+import com.deego.user.dto.BranchResponse;
+import com.deego.user.service.BranchService;
 import com.deego.user.dto.ForgotRequest;
 import com.deego.user.dto.LoginRequest;
 import com.deego.user.dto.RefreshRequest;
@@ -8,6 +10,7 @@ import com.deego.user.dto.RegisterRequest;
 import com.deego.user.dto.ResetRequest;
 import com.deego.user.service.AuthService;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -25,9 +28,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final BranchService branchService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, BranchService branchService) {
         this.authService = authService;
+        this.branchService = branchService;
     }
 
     @PostMapping("/register")
@@ -64,6 +69,11 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void reset(@Valid @RequestBody ResetRequest request) {
         authService.reset(request.getToken(), request.getPassword());
+    }
+
+    @GetMapping("/organizations/{organizationId}/branches")
+    public List<BranchResponse> branches(@PathVariable Long organizationId) {
+        return branchService.list(organizationId);
     }
 
     @GetMapping("/sessions/{jti}")

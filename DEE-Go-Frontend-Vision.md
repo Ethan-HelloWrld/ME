@@ -4,7 +4,7 @@ This note is for sharing with a teammate. It describes how the product should **
 
 **Product:** DEE-Go  
 **Who runs the fleet in the demo:** DEE-Go (sample data may use a fictional operator name such as Sahara Deliveries)  
-**Who uses the website:** shippers/customers on different plans, couriers, and operations managers  
+**Who uses the website:** the organization owner, branch managers, staff, and couriers. A customer has no account. They look up a parcel and receive the label by email.  
 
 ---
 
@@ -23,34 +23,33 @@ For a class presentation, one **Run Simulation** button should make the whole sy
 
 ---
 
-## 2. Three kinds of users, three front doors
+## 2. Who opens which door
 
-There are three human roles. Each gets a frontend that matches their job.
+The owner, a branch manager, staff, and couriers each get a screen that matches the job. A customer gets a public tracking page and no account.
 
-### A. Customer / shipper — Customer Portal (website)
+### A. Customer — public tracking page
 
-This is for people and businesses sending parcels.
+A customer does not register and does not log in. The parcel stores their name and email. They receive an email with the label, and a public page lets them look the order up.
 
 They should be able to:
 
-- sign up and log in,
-- book a delivery,
-- print a tracking label,
-- follow a parcel live,
-- ask to reschedule,
-- get told when something is delayed.
+- open a tracking page for one parcel,
+- see status, timeline, and ETA,
+- receive delay mail when the branch sends it.
 
-Depending on their **plan**, the portal shows more or less power:
+Booking, labels, and rescheduling are done by the branch that delivers the parcel. Depending on the **organization’s plan**, the owner’s console shows more or less power:
 
-| Plan | What the website should feel like |
+| Plan | What the owner’s console should feel like |
 |---|---|
 | **Small business** | Simple. Book one delivery, print a label, track a parcel. No clutter. |
 | **Growing business** | Same basics, plus bulk create, invite staff, see reports, get automatic updates. |
 | **Larger business** | Everything above, plus clear “API / connect your system” area so their own store or warehouse software can talk to DEE-Go. |
 
-They should **not** see the internal fleet map of every driver, other companies’ parcels, or the manager’s re-route approval screen. Their world is **their** shipments.
+The public tracking page does not show the fleet map, other companies’ parcels, or the re-route screen. That page is one shipment.
 
 ### B. Courier — Courier App (phone-friendly)
+
+Every courier has an account. There is no name-only courier.
 
 This is for drivers on the road. It should feel fast and thumb-friendly.
 
@@ -77,6 +76,27 @@ Managers should see:
 - tools to manage couriers and vehicles.
 
 This is also where the **map**, the **simulation**, and most of the **AI assistant** storytelling happen during a demo.
+
+### D. Owner — same console, wider read
+
+The owner registers the organization. That creates the main branch and its one team, and the owner manages that branch. The owner can read every branch and can manage any account in the organization. Writes on parcels, routes, warehouse work, and delays stay on the main branch. Creating a branch and inviting people are organization actions, so the owner can do those for any branch.
+
+---
+
+## 2a. Branches, teams, and accounts
+
+An organization has branches. Each branch has one team.
+
+- The main branch is managed by the owner. It does not have a separate manager.
+- Every other branch has a manager. That manager manages the accounts on their own team.
+- General staff manage parcels, routes, and couriers for their branch.
+- Couriers have accounts and do the shift, the scan, and the delay report themselves.
+- Staff, managers, and couriers join by an email invite. The invite already sets the name and the branch. The link verifies the email and lets them claim the account. Only an owner uses the public register, and that register asks for email verification and a Turnstile check.
+- A parcel belongs to the branch that delivers it.
+
+**Move someone.** The owner can move staff and managers between branches. When the person being moved is the manager, the screen asks for the new manager of the branch they are leaving before the move is saved. A branch other than main cannot be left without a manager.
+
+**Delete a branch.** The screen asks which outcome to apply to every account on that branch: deactivate them, or move them to other branches. The main branch is not deleted from this screen.
 
 ---
 

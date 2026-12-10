@@ -20,7 +20,35 @@ if [ "$HTTP_CODE" != "200" ]; then
   exit 1
 fi
 ORG_ID="$(printf '%s' "$HTTP_BODY" | json_get organizationId)"
-echo "PASS register organizationId=$ORG_ID"
+BRANCH_ID="$(printf '%s' "$HTTP_BODY" | json_get branchId)"
+TEAM_ID="$(printf '%s' "$HTTP_BODY" | json_get teamId)"
+if [ -z "$BRANCH_ID" ] || [ "$BRANCH_ID" = "None" ] || [ -z "$TEAM_ID" ] || [ "$TEAM_ID" = "None" ]; then
+  echo "FAIL register did not open a main branch $HTTP_BODY"
+  exit 1
+fi
+echo "PASS register organizationId=$ORG_ID branchId=$BRANCH_ID"
+
+http GET "$USER_URL/auth/organizations/$ORG_ID/branches"
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL list branches HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+if ! printf '%s' "$HTTP_BODY" | python3 -c '
+import json, sys
+rows = json.load(sys.stdin)
+ok = (
+    len(rows) == 1
+    and rows[0].get("mainBranch") is True
+    and rows[0].get("name") == "Main"
+    and rows[0].get("teamName") == "Main"
+    and rows[0].get("id") == int(sys.argv[1])
+)
+sys.exit(0 if ok else 1)
+' "$BRANCH_ID"; then
+  echo "FAIL main branch $HTTP_BODY"
+  exit 1
+fi
+echo "PASS the organization has one main branch and one team"
 
 http POST "$USER_URL/auth/login" "{\"email\":\"$EMAIL\",\"password\":\"secret12\"}"
 if [ "$HTTP_CODE" != "200" ]; then
@@ -31,6 +59,11 @@ REFRESH="$(printf '%s' "$HTTP_BODY" | json_get refreshToken)"
 ACCESS="$(printf '%s' "$HTTP_BODY" | json_get accessToken)"
 if [ -z "$REFRESH" ] || [ -z "$ACCESS" ]; then
   echo "FAIL login did not return both tokens $HTTP_BODY"
+  exit 1
+fi
+LOGIN_BRANCH="$(printf '%s' "$HTTP_BODY" | json_get branchId)"
+if [ "$LOGIN_BRANCH" != "$BRANCH_ID" ]; then
+  echo "FAIL login branch expected $BRANCH_ID got $HTTP_BODY"
   exit 1
 fi
 echo "PASS login"
