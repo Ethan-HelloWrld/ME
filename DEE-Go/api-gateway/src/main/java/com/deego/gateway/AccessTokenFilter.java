@@ -102,7 +102,8 @@ public class AccessTokenFilter implements GlobalFilter, Ordered {
             return "COURIER".equals(role) || "MANAGER".equals(role);
         }
         if (HttpMethod.POST.equals(method)
-                && (path.equals("/api/routes") || path.startsWith("/api/routes/"))) {
+                && (path.equals("/api/routes") || path.startsWith("/api/routes/")
+                        || path.equals("/api/warehouse") || path.startsWith("/api/warehouse/"))) {
             return "MANAGER".equals(role) || "STAFF".equals(role);
         }
         if (managerPlan(method, path) || managerWrite(method, path)) {
@@ -115,8 +116,7 @@ public class AccessTokenFilter implements GlobalFilter, Ordered {
         if (!HttpMethod.POST.equals(method)) {
             return false;
         }
-        return path.equals("/api/warehouse") || path.startsWith("/api/warehouse/")
-                || path.equals("/api/webhooks") || path.startsWith("/api/webhooks/")
+        return path.equals("/api/webhooks") || path.startsWith("/api/webhooks/")
                 || path.equals("/api/notifications") || path.startsWith("/api/notifications/")
                 || path.equals("/api/simulations") || path.startsWith("/api/simulations/")
                 || path.equals("/api/analytics/days") || path.startsWith("/api/analytics/days/");

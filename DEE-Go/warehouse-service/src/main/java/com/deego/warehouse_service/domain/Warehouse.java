@@ -11,6 +11,8 @@ public class Warehouse {
     @TableId(type = IdType.AUTO)
     private Long id;
     private String code;
+    private Long organizationId;
+    private Long branchId;
     private String name;
     private String address;
     private BigDecimal lat;
@@ -30,6 +32,22 @@ public class Warehouse {
 
     public void setCode(String code) {
         this.code = code;
+    }
+
+    public Long getOrganizationId() {
+        return organizationId;
+    }
+
+    public void setOrganizationId(Long organizationId) {
+        this.organizationId = organizationId;
+    }
+
+    public Long getBranchId() {
+        return branchId;
+    }
+
+    public void setBranchId(Long branchId) {
+        this.branchId = branchId;
     }
 
     public String getName() {

@@ -9,11 +9,17 @@ public final class BranchScope {
     }
 
     public static Long writeBranch(String teamRole, Long callerBranch, Long requestedBranch) {
+        return writeBranch(teamRole, callerBranch, requestedBranch, false);
+    }
+
+    public static Long writeBranch(String teamRole, Long callerBranch, Long requestedBranch, boolean allowCourier) {
         if (teamRole == null || teamRole.isBlank()) {
             return requestedBranch;
         }
         String role = teamRole.trim().toUpperCase();
-        if (!"OWNER".equals(role) && !"MANAGER".equals(role) && !"STAFF".equals(role)) {
+        boolean allowed = "OWNER".equals(role) || "MANAGER".equals(role) || "STAFF".equals(role)
+                || (allowCourier && "COURIER".equals(role));
+        if (!allowed) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed for this branch");
         }
         if (callerBranch == null) {

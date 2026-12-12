@@ -16,7 +16,9 @@ import com.deego.warehouse_service.dto.WarehouseResponse;
 import com.deego.warehouse_service.mapper.DockScanMapper;
 import com.deego.warehouse_service.mapper.SortAssignmentMapper;
 import com.deego.warehouse_service.mapper.WarehouseMapper;
+import com.deego.warehouse_service.security.BranchScope;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -46,15 +48,24 @@ public class WarehouseService {
     }
 
     @Transactional
-    public WarehouseResponse open(OpenWarehouseRequest request) {
+    public WarehouseResponse open(OpenWarehouseRequest request, Long callerOrg, Long callerBranch, String teamRole) {
         String code = request.getCode().trim();
+        Long branchId = BranchScope.writeBranch(teamRole, callerBranch, request.getBranchId());
+        Long organizationId = callerOrg != null ? callerOrg : request.getOrganizationId();
         Warehouse existing = warehouseMapper.selectOne(
                 new LambdaQueryWrapper<Warehouse>().eq(Warehouse::getCode, code));
         if (existing != null) {
+            if (existing.getBranchId() == null && branchId != null) {
+                existing.setBranchId(branchId);
+                existing.setOrganizationId(organizationId);
+                warehouseMapper.updateById(existing);
+            }
             return toResponse(existing);
         }
         Warehouse warehouse = new Warehouse();
         warehouse.setCode(code);
+        warehouse.setOrganizationId(organizationId);
+        warehouse.setBranchId(branchId);
         warehouse.setName(request.getName().trim());
         warehouse.setAddress(request.getAddress().trim());
         warehouse.setLat(request.getLat());
@@ -63,9 +74,25 @@ public class WarehouseService {
         return toResponse(warehouse);
     }
 
+    public List<WarehouseResponse> list(Long requestedBranch, String teamRole, Long callerBranch, Long callerOrg) {
+        Long branchId = BranchScope.readBranch(teamRole, callerBranch, requestedBranch);
+        LambdaQueryWrapper<Warehouse> query = new LambdaQueryWrapper<Warehouse>()
+                .eq(Warehouse::getBranchId, branchId)
+                .orderByAsc(Warehouse::getId);
+        if (callerOrg != null && teamRole != null && !teamRole.isBlank()) {
+            query.eq(Warehouse::getOrganizationId, callerOrg);
+        }
+        List<WarehouseResponse> responses = new ArrayList<>();
+        for (Warehouse warehouse : warehouseMapper.selectList(query)) {
+            responses.add(toResponse(warehouse));
+        }
+        return responses;
+    }
+
     @Transactional
-    public ArriveResponse arrive(ArriveRequest request) {
+    public ArriveResponse arrive(ArriveRequest request, Long callerBranch, String teamRole) {
         Warehouse warehouse = requireWarehouse(request.getWarehouseId());
+        BranchScope.checkWrite(teamRole, callerBranch, warehouse.getBranchId());
         String trackingNo = request.getTrackingNo().trim();
 
         DockScan scan = new DockScan();
@@ -85,12 +112,14 @@ public class WarehouseService {
         response.setWarehouseId(warehouse.getId());
         response.setTrackingNo(trackingNo);
         response.setScannedAt(scan.getScannedAt());
+        response.setBranchId(warehouse.getBranchId());
         return response;
     }
 
     @Transactional
-    public SortResponse sort(SortRequest request) {
+    public SortResponse sort(SortRequest request, Long callerBranch, String teamRole) {
         Warehouse warehouse = requireWarehouse(request.getWarehouseId());
+        BranchScope.checkWrite(teamRole, callerBranch, warehouse.getBranchId());
         String trackingNo = request.getTrackingNo().trim();
         if (latestScan(trackingNo) == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Parcel has not arrived");
@@ -121,13 +150,19 @@ public class WarehouseService {
         response.setRouteCode(assignment.getRouteCode());
         response.setWaveCode(assignment.getWaveCode());
         response.setSortedAt(assignment.getSortedAt());
+        response.setBranchId(warehouse.getBranchId());
         return response;
     }
 
-    public ParcelResponse parcel(String trackingNo) {
+    public ParcelResponse parcel(String trackingNo, String teamRole, Long callerBranch, Long callerOrg) {
         DockScan scan = latestScan(trackingNo);
         if (scan == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Parcel has not arrived");
+        }
+        Warehouse warehouse = warehouseMapper.selectById(scan.getWarehouseId());
+        if (warehouse != null) {
+            assertSameOrganization(callerOrg, warehouse.getOrganizationId());
+            BranchScope.checkRead(teamRole, callerBranch, warehouse.getBranchId());
         }
         SortAssignment assignment = sortAssignmentMapper.selectOne(
                 new LambdaQueryWrapper<SortAssignment>().eq(SortAssignment::getTrackingNo, trackingNo));
@@ -141,8 +176,10 @@ public class WarehouseService {
         return response;
     }
 
-    public BacklogResponse backlog(Long warehouseId) {
+    public BacklogResponse backlog(Long warehouseId, String teamRole, Long callerBranch, Long callerOrg) {
         Warehouse warehouse = requireWarehouse(warehouseId);
+        assertSameOrganization(callerOrg, warehouse.getOrganizationId());
+        BranchScope.checkRead(teamRole, callerBranch, warehouse.getBranchId());
         List<DockScan> scans = dockScanMapper.selectList(
                 new LambdaQueryWrapper<DockScan>().eq(DockScan::getWarehouseId, warehouse.getId()));
         List<SortAssignment> sorts = sortAssignmentMapper.selectList(
@@ -196,10 +233,18 @@ public class WarehouseService {
         return warehouse;
     }
 
+    private void assertSameOrganization(Long callerOrg, Long recordOrg) {
+        if (callerOrg != null && recordOrg != null && !callerOrg.equals(recordOrg)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed for this branch");
+        }
+    }
+
     private WarehouseResponse toResponse(Warehouse warehouse) {
         WarehouseResponse response = new WarehouseResponse();
         response.setId(warehouse.getId());
         response.setCode(warehouse.getCode());
+        response.setOrganizationId(warehouse.getOrganizationId());
+        response.setBranchId(warehouse.getBranchId());
         response.setName(warehouse.getName());
         response.setAddress(warehouse.getAddress());
         return response;

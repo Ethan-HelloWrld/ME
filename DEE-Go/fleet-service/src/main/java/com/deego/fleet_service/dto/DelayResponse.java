@@ -8,6 +8,8 @@ public class DelayResponse {
     private Long shiftId;
     private Long courierId;
     private Long vehicleId;
+    private Long organizationId;
+    private Long branchId;
     private String reason;
     private String detail;
     private LocalDateTime startedAt;
@@ -44,6 +46,22 @@ public class DelayResponse {
 
     public void setVehicleId(Long vehicleId) {
         this.vehicleId = vehicleId;
+    }
+
+    public Long getOrganizationId() {
+        return organizationId;
+    }
+
+    public void setOrganizationId(Long organizationId) {
+        this.organizationId = organizationId;
+    }
+
+    public Long getBranchId() {
+        return branchId;
+    }
+
+    public void setBranchId(Long branchId) {
+        this.branchId = branchId;
     }
 
     public String getReason() {

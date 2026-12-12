@@ -9,6 +9,7 @@ public class SortResponse {
     private String trackingNo;
     private String routeCode;
     private String waveCode;
+    private Long branchId;
     private LocalDateTime sortedAt;
 
     public Long getAssignmentId() {
@@ -49,6 +50,14 @@ public class SortResponse {
 
     public void setWaveCode(String waveCode) {
         this.waveCode = waveCode;
+    }
+
+    public Long getBranchId() {
+        return branchId;
+    }
+
+    public void setBranchId(Long branchId) {
+        this.branchId = branchId;
     }
 
     public LocalDateTime getSortedAt() {

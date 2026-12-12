@@ -90,11 +90,11 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 **Confirm the last slice**
 
-- Rebuild user-service, the gateway, shipment-service, routing-service, and fleet-service. Wait until health is `UP` on 8081, 8080, 8082, 8086, and 8085, then `bash DEE-Go/scripts/test-auth.sh`, `test-invite.sh`, `test-verify.sh`, `test-accounts.sh`, `test-gateway.sh`, and `test-branch-scope.sh`.
+- Rebuild user-service, the gateway, shipment-service, routing-service, fleet-service, and warehouse-service. Wait until health is `UP`, then `bash DEE-Go/scripts/test-auth.sh`, `test-invite.sh`, `test-verify.sh`, `test-accounts.sh`, `test-gateway.sh`, `test-branch-scope.sh`, and `test-branch-work.sh`.
 
 **Close the processes above**
 
-- Warehouse work and delays are not stamped with a branch yet. Parcel, route, and courier branch rules are written and still need a rebuild of user-service, the gateway, shipment-service, routing-service, and fleet-service. Leave `TURNSTILE_SECRET` empty until the widget is on the register form.
+- Parcel, route, courier, warehouse, and delay branch rules are written and still need a rebuild. Leave `TURNSTILE_SECRET` empty until the widget is on the register form.
 
 **When the SES account is ready**
 
@@ -117,6 +117,21 @@ We will add to this list as we go. Order is not a promise of the next slice.
 ---
 
 ## Changelog
+
+### 2026-12-12 09:23 (UTC+8) — docks and delays carry a branch
+
+**Status:** The code is in the tree. Rebuild the gateway, warehouse-service, and fleet-service before the suite checks it. The earlier branch stamps still need their rebuild too.
+
+**What it does**
+
+- A warehouse stores the delivering branch. Opening one through the gateway stores the caller's branch. Arriving and sorting check that branch. The owner can read a dock on every branch and can change only their own, which is main. Staff may post warehouse work through the gateway.
+- A delay stores the courier's branch when the report does not name one. A courier can report and clear a delay on their own branch. The owner can read a delay on every branch and can clear one only on main.
+- A call with no team role, including the existing scripts, may omit the branch. Those rows stay unscoped.
+- Listing is `GET /warehouse?branchId=` and `GET /fleet/delays?branchId=`. `GET /fleet/delays?vehicleId=` still lists that van.
+
+**Verified**
+
+- `mvn -pl warehouse-service,fleet-service,api-gateway -am -DskipTests compile` succeeded. `bash -n` passed on `test-branch-work.sh`. The containers are not rebuilt yet.
 
 ### 2026-12-12 08:38 (UTC+8) — parcels, routes, and couriers carry a branch
 
@@ -851,12 +866,12 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-12 08:38 UTC+8)
+## Current snapshot (as of 2026-12-12 09:23 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | The suite passed 2026-12-10 through a delay ending on the van and the parcels. Invites, email verification, Turnstile, account rules, and branch stamps on parcels, routes, and couriers are compiled and still need a rebuild. |
+| Runnable & tested live | The suite passed 2026-12-10 through a delay ending on the van and the parcels. Invites, verification, account rules, and branch stamps on parcels, routes, couriers, docks, and delays are compiled and still need a rebuild. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
@@ -891,7 +906,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. The delay ending passed. Next check is the rebuild of user-service, the gateway, shipment-service, routing-service, and fleet-service, then `test-auth.sh`, `test-invite.sh`, `test-verify.sh`, `test-accounts.sh`, `test-gateway.sh`, and `test-branch-scope.sh`. Warehouse work and delays are not branch-scoped yet.
+The working list is **To-do** at the top of this file. The delay ending passed. Next check is the rebuild, then `test-auth.sh`, `test-invite.sh`, `test-verify.sh`, `test-accounts.sh`, `test-gateway.sh`, `test-branch-scope.sh`, and `test-branch-work.sh`.
 
 ---
 

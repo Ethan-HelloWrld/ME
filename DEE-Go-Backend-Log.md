@@ -41,7 +41,7 @@ Gateway role rules that are in force:
 - The gateway also copies `branchId` and the team role from the token onto `X-Deego-Branch-Id` and `X-Deego-Team-Role`, and removes any values the caller sent. A token issued before this change has neither claim, so those headers are absent until the person logs in again.
 - Approving, rejecting, revising, applying, or finishing a plan (`POST /api/ai/plans/...` ending in `approve`, `reject`, `apply`, `revise`, or `finish`) allows `MANAGER` only.
 - Booking a parcel, reading a parcel, scans, chat, delays, location, and creating a plan accept any logged-in role.
-- `STAFF` is a real account role after an invite claim. The gateway lets staff post routes. Warehouse, webhooks, notifications, simulations, analytics, and plan decisions stay manager-only.
+- `STAFF` is a real account role after an invite claim. The gateway lets staff post routes and warehouse work. Webhooks, notifications, simulations, analytics, and plan decisions stay manager-only.
 
 An access token lasts 120 minutes. A refresh token lasts 14 days. Logout revokes both.
 
@@ -175,19 +175,20 @@ A scan on a shipment that is `DELIVERED`, `FAILED`, or `CANCELLED` is 409 and is
 
 ## Warehouse
 
-**What it does.** Opens a dock, records an arrival, and sorts a parcel onto a route code. Arrive posts a tracking event `ARRIVED`. Sort posts `SORTED`. Both of those also move the shipment and write the in-app scan message.
+**What it does.** Opens a dock, records an arrival, and sorts a parcel onto a route code. The dock stores the delivering branch. Arrive posts a tracking event `ARRIVED`. Sort posts `SORTED`. Both of those also move the shipment and write the in-app scan message.
 
-**Requirements.** Through the gateway these posts are manager-only. Opening a warehouse needs `code`, `name`, and `address`. Optional `lat` and `lng`. Arrive needs `trackingNo` and can name `warehouseId`. Sort needs `trackingNo` and `routeCode`, and can name `waveCode` and `warehouseId`.
+**Requirements.** Through the gateway these posts allow `MANAGER` or `STAFF`. Opening a warehouse needs `code`, `name`, and `address`. Optional `lat`, `lng`, `organizationId`, and `branchId`. Through the gateway the branch is the caller's, and naming another branch is 403. Arrive and sort are allowed only on a dock the caller may change. The owner can read every branch. A call with no team role may omit the branch. Arrive needs `trackingNo` and can name `warehouseId`. Sort needs `trackingNo` and `routeCode`, and can name `waveCode` and `warehouseId`.
 
 | Call | Body | Result |
 |---|---|---|
-| `POST /warehouse` | `code`, `name`, `address` | The warehouse |
+| `POST /warehouse` | `code`, `name`, `address`, optional `branchId`, `organizationId` | The warehouse, including `branchId` |
+| `GET /warehouse?branchId=` | — | Docks on that branch. The owner may name any branch in the organization. |
 | `POST /warehouse/arrivals` | `trackingNo`, optional `warehouseId` | The arrival |
 | `POST /warehouse/sorts` | `trackingNo`, `routeCode`, optional `waveCode`, `warehouseId` | The sort |
-| `GET /warehouse/parcels/{trackingNo}` | — | That parcel's dock record |
+| `GET /warehouse/parcels/{trackingNo}` | — | That parcel's dock record. The owner may read another branch. |
 | `GET /warehouse/backlog` | optional `warehouseId` | Parcels waiting at the dock |
 
-**How to use it.** Open the dock once. When a parcel reaches it, post an arrival, then a sort with the route code the floor is using. Read the backlog for what has arrived and not left.
+**How to use it.** Open the dock once. It is stored on the caller's branch. When a parcel reaches it, post an arrival, then a sort with the route code the floor is using. Read the backlog for what has arrived and not left.
 
 ---
 
@@ -195,7 +196,7 @@ A scan on a shipment that is `DELIVERED`, `FAILED`, or `CANCELLED` is 409 and is
 
 **What it does.** Opens a courier row for a user, opens a van, starts a shift, stores the latest GPS point in Redis, and records a delay on the open shift. Clearing a delay restores the van and asks the AI service to finish that incident.
 
-**Requirements.** A courier is one row per `userId`. If that user already has a row, the same row comes back. A vehicle needs `plateNo`. Optional `capacity`. A shift needs `courierId` and `vehicleId`. A second shift while one is `ACTIVE` is 409. Through the gateway, only `COURIER` or `MANAGER` may open a shift. Location needs `lng` and `lat`. A delay reason is `BREAKDOWN`, `TRAFFIC`, or `OTHER`. The courier must be on a shift. A second report while one is still open returns the open incident. `BREAKDOWN` sets the van to `BROKEN`. `detail` is optional and at most 512 characters. Clear is safe to call twice. The first clear sets `clearedAt` and, if the van was `BROKEN`, sets it to `IN_USE` when the shift is still `ACTIVE`, otherwise `AVAILABLE`. Clear then calls `POST /plans/incidents/{id}/finish` on the AI service. If that service is down, the van is still restored.
+**Requirements.** A courier is one row per `userId`. If that user already has a row, the same row comes back. A vehicle needs `plateNo`. Optional `capacity`. A shift needs `courierId` and `vehicleId`. A second shift while one is `ACTIVE` is 409. Through the gateway, only `COURIER` or `MANAGER` may open a shift. Location needs `lng` and `lat`. A delay reason is `BREAKDOWN`, `TRAFFIC`, or `OTHER`. The courier must be on a shift. A second report while one is still open returns the open incident. `BREAKDOWN` sets the van to `BROKEN`. `detail` is optional and at most 512 characters. Clear is safe to call twice. The first clear sets `clearedAt` and, if the van was `BROKEN`, sets it to `IN_USE` when the shift is still `ACTIVE`, otherwise `AVAILABLE`. Clear then calls `POST /plans/incidents/{id}/finish` on the AI service. If that service is down, the van is still restored. A new delay stores the courier's branch when the report does not name one. A courier can report and clear a delay on their own branch. The owner can read every branch and can clear only their own, which is main. A call with no team role may omit the branch.
 
 | Call | Body | Result |
 |---|---|---|
@@ -205,9 +206,10 @@ A scan on a shipment that is `DELIVERED`, `FAILED`, or `CANCELLED` is 409 and is
 | `POST /fleet/shifts` | `courierId`, `vehicleId` | The shift |
 | `POST /fleet/couriers/{id}/location` | `lng`, `lat` | The stored point |
 | `GET /fleet/couriers/{id}/location` | — | The latest point |
-| `POST /fleet/delays` | `courierId`, `reason`, optional `detail` | The incident |
-| `GET /fleet/delays/{id}` | — | That incident |
+| `POST /fleet/delays` | `courierId`, `reason`, optional `detail`, `branchId`, `organizationId` | The incident, including `branchId` |
+| `GET /fleet/delays/{id}` | — | That incident. The owner may read another branch. |
 | `GET /fleet/delays?vehicleId=` | — | Incidents for that van, newest first |
+| `GET /fleet/delays?branchId=` | — | Incidents on that branch. The owner may name any branch in the organization. |
 | `POST /fleet/delays/{id}/clear` | — | The cleared incident |
 
 **How to use it.** After a courier claims an invite, fleet already tries to open their row. Otherwise post it with their `userId`. Open a van, start the shift, and post location as the van moves. On a problem, post a delay and keep the returned `id`. That id is the incident id for a plan. Clear it when the van is back to work. Clearing also closes the plan side, described next.
@@ -218,7 +220,7 @@ A scan on a shipment that is `DELIVERED`, `FAILED`, or `CANCELLED` is 409 and is
 
 **What it does.** Stores an ordered stop list for a courier on a date, and a stand-in map line. It is not road geometry. A delay proposal is the same kind of route, held until it is applied. Applying an approved proposal replaces the live route.
 
-**Requirements.** Through the gateway, these posts are manager-only. A route needs `courierId`, `serviceDate` (`YYYY-MM-DD`), and a non-empty `trackingNos` list in stop order. A proposal also needs `delayPlanId`. Apply is what makes a proposal the live route. The second apply of an already approved proposal returns the stored route and does not notify again. After a successful apply, each open parcel on the route gets a `DELAY_APPROVED` in-app message and a `DELAYED` scan. Parcels that are missing, already `DELAYED`, or `DELIVERED`, `FAILED`, or `CANCELLED` are skipped. Parcels left off the new route keep their status.
+**Requirements.** Through the gateway, these posts allow `MANAGER` or `STAFF`. A route needs `courierId`, `serviceDate` (`YYYY-MM-DD`), and a non-empty `trackingNos` list in stop order. A proposal also needs `delayPlanId`. Apply is what makes a proposal the live route. The second apply of an already approved proposal returns the stored route and does not notify again. After a successful apply, each open parcel on the route gets a `DELAY_APPROVED` in-app message and a `DELAYED` scan. Parcels that are missing, already `DELAYED`, or `DELIVERED`, `FAILED`, or `CANCELLED` are skipped. Parcels left off the new route keep their status.
 
 | Call | Body | Result |
 |---|---|---|
@@ -365,8 +367,7 @@ Through the gateway, put `/api` in front of each path, and `/api/ai` in front of
 
 ## Not built yet
 
-- Warehouse work and delays are not limited to a delivering branch. Parcels, routes, and couriers are.
-- Moving a person between branches, and deleting a branch, are specified and not implemented.
+- Moving someone between branches, and deleting a branch, are specified and not implemented.
 - Public register is not limited to owners. Login is not blocked on an unverified email.
 - Plan names Small, Growing, and Larger are stored and not enforced.
 - `/partner/v1`, label PDF bytes, road geometry, a model inside chat, RocketMQ, and the frontend are not built.

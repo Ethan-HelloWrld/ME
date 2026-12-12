@@ -71,23 +71,40 @@ public class FleetController {
     }
 
     @PostMapping("/delays")
-    public DelayResponse reportDelay(@Valid @RequestBody ReportDelayRequest request) {
-        return fleetService.reportDelay(request);
+    public DelayResponse reportDelay(
+            @Valid @RequestBody ReportDelayRequest request,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
+        return fleetService.reportDelay(request, organizationId, branchId, teamRole);
     }
 
     @GetMapping("/delays/{id}")
-    public DelayResponse delay(@PathVariable Long id) {
-        return fleetService.delay(id);
+    public DelayResponse delay(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
+        return fleetService.delay(id, teamRole, branchId, organizationId);
     }
 
     @GetMapping("/delays")
-    public List<DelayResponse> delays(@RequestParam Long vehicleId) {
-        return fleetService.delaysForVehicle(vehicleId);
+    public List<DelayResponse> delays(
+            @RequestParam(required = false) Long vehicleId,
+            @RequestParam(required = false) Long branchId,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long callerBranch,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
+        return fleetService.delays(vehicleId, branchId, teamRole, callerBranch, organizationId);
     }
 
     @PostMapping("/delays/{id}/clear")
-    public DelayResponse clearDelay(@PathVariable Long id) {
-        DelayResponse response = fleetService.clearDelay(id);
+    public DelayResponse clearDelay(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
+        DelayResponse response = fleetService.clearDelay(id, teamRole, branchId, organizationId);
         fleetService.finishIncident(id);
         return response;
     }

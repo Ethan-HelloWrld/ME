@@ -7,6 +7,7 @@ public class ArriveResponse {
     private Long scanId;
     private Long warehouseId;
     private String trackingNo;
+    private Long branchId;
     private LocalDateTime scannedAt;
 
     public Long getScanId() {
@@ -31,6 +32,14 @@ public class ArriveResponse {
 
     public void setTrackingNo(String trackingNo) {
         this.trackingNo = trackingNo;
+    }
+
+    public Long getBranchId() {
+        return branchId;
+    }
+
+    public void setBranchId(Long branchId) {
+        this.branchId = branchId;
     }
 
     public LocalDateTime getScannedAt() {

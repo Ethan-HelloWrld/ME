@@ -198,7 +198,7 @@ public class FleetService {
     }
 
     @Transactional
-    public DelayResponse reportDelay(ReportDelayRequest request) {
+    public DelayResponse reportDelay(ReportDelayRequest request, Long callerOrg, Long callerBranch, String teamRole) {
         String reason = request.getReason().trim().toUpperCase();
         if (!REASONS.contains(reason)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Reason must be BREAKDOWN, TRAFFIC, or OTHER");
@@ -220,11 +220,31 @@ public class FleetService {
         }
         DelayIncident open = openIncident(shift.getId());
         if (open != null) {
+            assertCanReadDelay(teamRole, callerBranch, callerOrg, open);
             return toDelay(open);
+        }
+        Long branchId = BranchScope.writeBranch(teamRole, callerBranch, request.getBranchId(), true);
+        Long organizationId = callerOrg != null ? callerOrg : request.getOrganizationId();
+        if (branchId == null) {
+            branchId = courier.getBranchId();
+        }
+        if (organizationId == null) {
+            organizationId = courier.getOrganizationId();
+        }
+        if (teamRole != null && !teamRole.isBlank()) {
+            if (courier.getOrganizationId() != null && callerOrg != null
+                    && !courier.getOrganizationId().equals(callerOrg)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed for this branch");
+            }
+            if (courier.getBranchId() != null && branchId != null && !courier.getBranchId().equals(branchId)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed for this branch");
+            }
         }
         DelayIncident incident = new DelayIncident();
         incident.setShiftId(shift.getId());
         incident.setVehicleId(shift.getVehicleId());
+        incident.setOrganizationId(organizationId);
+        incident.setBranchId(branchId);
         incident.setReason(reason);
         incident.setDetail(detail);
         incident.setStartedAt(LocalDateTime.now());
@@ -237,33 +257,54 @@ public class FleetService {
         return toDelay(incident);
     }
 
-    public DelayResponse delay(Long id) {
+    public DelayResponse delay(Long id, String teamRole, Long callerBranch, Long callerOrg) {
         DelayIncident incident = delayIncidentMapper.selectById(id);
         if (incident == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown delay");
         }
+        assertCanReadDelay(teamRole, callerBranch, callerOrg, incident);
         return toDelay(incident);
     }
 
-    public List<DelayResponse> delaysForVehicle(Long vehicleId) {
-        if (vehicleMapper.selectById(vehicleId) == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown vehicle");
+    public List<DelayResponse> delays(Long vehicleId, Long requestedBranch, String teamRole, Long callerBranch,
+            Long callerOrg) {
+        if (vehicleId != null) {
+            if (vehicleMapper.selectById(vehicleId) == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown vehicle");
+            }
+            List<DelayResponse> responses = new ArrayList<>();
+            for (DelayIncident incident : delayIncidentMapper.selectList(
+                    new LambdaQueryWrapper<DelayIncident>()
+                            .eq(DelayIncident::getVehicleId, vehicleId)
+                            .orderByDesc(DelayIncident::getId))) {
+                if (canReadDelay(teamRole, callerBranch, callerOrg, incident)) {
+                    responses.add(toDelay(incident));
+                }
+            }
+            return responses;
         }
-        return delayIncidentMapper.selectList(
-                new LambdaQueryWrapper<DelayIncident>()
-                        .eq(DelayIncident::getVehicleId, vehicleId)
-                        .orderByDesc(DelayIncident::getId))
-                .stream()
-                .map(this::toDelay)
-                .toList();
+        Long branchId = BranchScope.readBranch(teamRole, callerBranch, requestedBranch);
+        LambdaQueryWrapper<DelayIncident> query = new LambdaQueryWrapper<DelayIncident>()
+                .eq(DelayIncident::getBranchId, branchId)
+                .orderByDesc(DelayIncident::getId);
+        if (callerOrg != null && teamRole != null && !teamRole.isBlank()) {
+            query.eq(DelayIncident::getOrganizationId, callerOrg);
+        }
+        List<DelayResponse> responses = new ArrayList<>();
+        for (DelayIncident incident : delayIncidentMapper.selectList(query)) {
+            responses.add(toDelay(incident));
+        }
+        return responses;
     }
 
     @Transactional
-    public DelayResponse clearDelay(Long id) {
+    public DelayResponse clearDelay(Long id, String teamRole, Long callerBranch, Long callerOrg) {
         DelayIncident incident = delayIncidentMapper.selectById(id);
         if (incident == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown delay");
         }
+        assertCanReadDelay(teamRole, callerBranch, callerOrg, incident);
+        BranchScope.checkWrite(teamRole, callerBranch, incident.getBranchId());
         if (incident.getClearedAt() != null) {
             return toDelay(incident);
         }
@@ -290,6 +331,26 @@ public class FleetService {
         }
     }
 
+    private void assertCanReadDelay(String teamRole, Long callerBranch, Long callerOrg, DelayIncident incident) {
+        if (!canReadDelay(teamRole, callerBranch, callerOrg, incident)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed for this branch");
+        }
+    }
+
+    private boolean canReadDelay(String teamRole, Long callerBranch, Long callerOrg, DelayIncident incident) {
+        if (teamRole == null || teamRole.isBlank()) {
+            return true;
+        }
+        if (callerOrg != null && incident.getOrganizationId() != null
+                && !callerOrg.equals(incident.getOrganizationId())) {
+            return false;
+        }
+        if (incident.getBranchId() == null || "OWNER".equals(teamRole.trim().toUpperCase())) {
+            return true;
+        }
+        return incident.getBranchId().equals(callerBranch);
+    }
+
     private DelayIncident openIncident(Long shiftId) {
         List<DelayIncident> rows = delayIncidentMapper.selectList(
                 new LambdaQueryWrapper<DelayIncident>()
@@ -308,6 +369,8 @@ public class FleetService {
         response.setShiftId(incident.getShiftId());
         response.setCourierId(shift == null ? null : shift.getCourierId());
         response.setVehicleId(incident.getVehicleId());
+        response.setOrganizationId(incident.getOrganizationId());
+        response.setBranchId(incident.getBranchId());
         response.setReason(incident.getReason());
         response.setDetail(incident.getDetail());
         response.setStartedAt(incident.getStartedAt());
