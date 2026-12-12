@@ -1,5 +1,6 @@
 package com.deego.routing_service.controller;
 
+import com.deego.routing_service.client.ActivityLog;
 import com.deego.routing_service.dto.ActualStopRequest;
 import com.deego.routing_service.dto.CreateProposalRequest;
 import com.deego.routing_service.dto.CreateRouteRequest;
@@ -28,9 +29,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class RoutingController {
 
     private final RoutingService routingService;
+    private final ActivityLog activityLog;
 
-    public RoutingController(RoutingService routingService) {
+    public RoutingController(RoutingService routingService, ActivityLog activityLog) {
         this.routingService = routingService;
+        this.activityLog = activityLog;
     }
 
     @PostMapping
@@ -38,8 +41,12 @@ public class RoutingController {
             @Valid @RequestBody CreateRouteRequest request,
             @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
             @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
-            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
-        return routingService.create(request, organizationId, branchId, teamRole);
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole,
+            @RequestHeader(value = "X-Deego-User-Id", required = false) Long userId) {
+        RouteResponse response = routingService.create(request, organizationId, branchId, teamRole);
+        activityLog.record(response.getOrganizationId(), response.getBranchId(), userId, teamRole,
+                "CREATE_ROUTE", "ROUTE", String.valueOf(response.getId()), "Created route " + response.getId());
+        return response;
     }
 
     @GetMapping
@@ -95,7 +102,13 @@ public class RoutingController {
     }
 
     @PostMapping("/proposals/{id}/apply")
-    public ProposalResponse apply(@PathVariable Long id) {
-        return routingService.apply(id);
+    public ProposalResponse apply(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole,
+            @RequestHeader(value = "X-Deego-User-Id", required = false) Long userId) {
+        ProposalResponse response = routingService.apply(id);
+        activityLog.record(response.getOrganizationId(), response.getBranchId(), userId, teamRole,
+                "APPLY_PROPOSAL", "ROUTE", String.valueOf(response.getId()), "Applied proposal " + response.getId());
+        return response;
     }
 }

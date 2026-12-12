@@ -31,6 +31,7 @@ bash "$DIR/test-simulation-live.sh"
 bash "$DIR/test-notification.sh"
 bash "$DIR/test-webhook.sh"
 bash "$DIR/test-operations.sh"
+bash "$DIR/test-activity.sh"
 echo
 echo "== demo parcels =="
 bash "$DIR/seed-check.sh"

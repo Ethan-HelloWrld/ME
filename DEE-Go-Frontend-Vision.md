@@ -104,6 +104,8 @@ An organization has branches. Each branch has one team.
 
 **Deactivate someone.** The owner can turn off a staff or courier account on any branch. A manager can turn off a staff or courier account on their own branch. The account stays on the team and cannot sign in. The owner is not turned off. A manager is not turned off here; moving that manager asks for a replacement first. An open shift is left as it is.
 
+**Activity.** The owner and a manager can open a log of what happened. Each line shows the time, the person, the action, and one short detail. The owner can switch branch, or see the whole organization. A manager's log is already limited to their own branch. Staff and couriers do not open this screen. A move writes one line on the branch the person left and one line on the branch they joined. The log does not show passwords, invite codes, or each GPS point.
+
 ---
 
 ## 3. Look and feel (in everyday words)

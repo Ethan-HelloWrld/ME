@@ -33,6 +33,7 @@ public class AccessTokenFilter implements GlobalFilter, Ordered {
     static final String ORG_HEADER = "X-Deego-Organization-Id";
     static final String BRANCH_HEADER = "X-Deego-Branch-Id";
     static final String TEAM_HEADER = "X-Deego-Team-Role";
+    static final String USER_HEADER = "X-Deego-User-Id";
 
     private final SecretKey key;
     private final WebClient userService;
@@ -53,6 +54,9 @@ public class AccessTokenFilter implements GlobalFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String path = exchange.getRequest().getURI().getPath();
+        if (HttpMethod.POST.equals(exchange.getRequest().getMethod()) && "/api/auth/activity".equals(path)) {
+            return reject(exchange, HttpStatus.FORBIDDEN);
+        }
         if (open(path) || HttpMethod.OPTIONS.equals(exchange.getRequest().getMethod())) {
             return chain.filter(exchange);
         }
@@ -72,16 +76,17 @@ public class AccessTokenFilter implements GlobalFilter, Ordered {
         Long orgId = organizationId(claims);
         Long branchId = branchId(claims);
         String teamRole = teamRole(claims);
+        Long userId = userId(claims);
         String jti = claims.getId();
         if (jti == null || jti.isBlank()) {
-            return chain.filter(stamp(exchange, role, orgId, branchId, teamRole));
+            return chain.filter(stamp(exchange, role, orgId, branchId, teamRole, userId));
         }
         return userService.get()
                 .uri("/auth/sessions/{jti}", jti)
                 .exchangeToMono(response -> response.releaseBody().then(Mono.defer(() -> {
                     int status = response.statusCode().value();
                     if (status == 204) {
-                        return chain.filter(stamp(exchange, role, orgId, branchId, teamRole));
+                        return chain.filter(stamp(exchange, role, orgId, branchId, teamRole, userId));
                     }
                     if (status == 401) {
                         return reject(exchange, HttpStatus.UNAUTHORIZED);
@@ -166,6 +171,19 @@ public class AccessTokenFilter implements GlobalFilter, Ordered {
         return null;
     }
 
+    private Long userId(Claims claims) {
+        String subject = claims.getSubject();
+        if (subject == null || subject.isBlank()) {
+            return null;
+        }
+        try {
+            long id = Long.parseLong(subject.trim());
+            return id > 0 ? id : null;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
     private String teamRole(Claims claims) {
         String role = claims.get("teamRole", String.class);
         if (role == null || role.isBlank()) {
@@ -175,13 +193,14 @@ public class AccessTokenFilter implements GlobalFilter, Ordered {
     }
 
     private ServerWebExchange stamp(ServerWebExchange exchange, String role, Long organizationId, Long branchId,
-            String teamRole) {
+            String teamRole, Long userId) {
         ServerHttpRequest request = exchange.getRequest().mutate()
                 .headers(headers -> {
                     headers.remove(ROLE_HEADER);
                     headers.remove(ORG_HEADER);
                     headers.remove(BRANCH_HEADER);
                     headers.remove(TEAM_HEADER);
+                    headers.remove(USER_HEADER);
                     if (!role.isEmpty()) {
                         headers.set(ROLE_HEADER, role);
                     }
@@ -193,6 +212,9 @@ public class AccessTokenFilter implements GlobalFilter, Ordered {
                     }
                     if (teamRole != null) {
                         headers.set(TEAM_HEADER, teamRole);
+                    }
+                    if (userId != null) {
+                        headers.set(USER_HEADER, Long.toString(userId));
                     }
                 })
                 .build();

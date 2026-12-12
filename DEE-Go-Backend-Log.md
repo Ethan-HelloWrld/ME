@@ -381,6 +381,23 @@ Through the gateway, put `/api` in front of each path, and `/api/ai` in front of
 
 ---
 
+## Activity
+
+**What it does.** Stores one line each time a person signs in, signs out, changes a password, opens a branch, invites someone, claims an invite, deactivates an account, moves an account, deletes a branch, books or cancels a parcel, changes a parcel status themselves, scans a parcel, opens a dock, arrives or sorts a parcel, creates a route, applies a proposal, reports or clears a delay, or drafts, approves, rejects, revises, or applies a plan. A follow-up one service makes after that action, such as a scan updating the parcel status, is not a second line. GPS points stay on the shift trail.
+
+**Requirements.** The gateway adds `X-Deego-User-Id` from the token and removes any copy the client sent. A direct call with no user id stores the line with an empty actor. The line keeps the time, organization, branch, user id, team role, action, target, and a short detail. It does not keep a password, an invite code, or a reset code. A move writes one line on the branch the person left and one on the branch they joined. If the log call fails, the original action still stands.
+
+**Endpoints**
+
+| Call | What it returns |
+|---|---|
+| `GET /auth/activity?day=&branchId=` | The lines for that day. An owner sees the organization, and `branchId` narrows it. A manager sees only their branch. Staff, couriers, and someone outside the team get 403. A missing day is 400. |
+| `POST /auth/activity` | Used by the other services on port 8081. The gateway answers 403 for `POST /api/auth/activity`. |
+
+Through the gateway, the read is `GET /api/auth/activity`.
+
+---
+
 ## What the day shows
 
 These reads are filled by the scans, the shift, and the dock. The stored day report from `POST /analytics/days` is unchanged. `GET /analytics/days/{day}/derived` asks the other services and does not replace that stored row.

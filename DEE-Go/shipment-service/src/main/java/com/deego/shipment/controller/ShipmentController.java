@@ -1,5 +1,6 @@
 package com.deego.shipment.controller;
 
+import com.deego.shipment.client.ActivityLog;
 import com.deego.shipment.dto.CreateShipmentRequest;
 import com.deego.shipment.dto.DaySummaryResponse;
 import com.deego.shipment.dto.ShipmentResponse;
@@ -23,9 +24,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class ShipmentController {
 
     private final ShipmentService shipmentService;
+    private final ActivityLog activityLog;
 
-    public ShipmentController(ShipmentService shipmentService) {
+    public ShipmentController(ShipmentService shipmentService, ActivityLog activityLog) {
         this.shipmentService = shipmentService;
+        this.activityLog = activityLog;
     }
 
     @PostMapping
@@ -33,11 +36,15 @@ public class ShipmentController {
             @Valid @RequestBody CreateShipmentRequest request,
             @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
             @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
-            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole,
+            @RequestHeader(value = "X-Deego-User-Id", required = false) Long userId) {
         if (organizationId != null) {
             request.setOrganizationId(organizationId);
         }
-        return shipmentService.create(request, teamRole, branchId);
+        ShipmentResponse response = shipmentService.create(request, teamRole, branchId);
+        activityLog.record(response.getOrganizationId(), response.getBranchId(), userId, teamRole,
+                "BOOK_SHIPMENT", "SHIPMENT", response.getTrackingNo(), "Booked " + response.getTrackingNo());
+        return response;
     }
 
     @GetMapping
@@ -83,9 +90,16 @@ public class ShipmentController {
             @Valid @RequestBody UpdateStatusRequest request,
             @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
             @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
-            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
-        return shipmentService.updateStatus(
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole,
+            @RequestHeader(value = "X-Deego-User-Id", required = false) Long userId) {
+        ShipmentResponse response = shipmentService.updateStatus(
                 trackingNo, request.getStatus(), request.getOccurredAt(), organizationId, teamRole, branchId);
+        if (userId != null) {
+            activityLog.record(response.getOrganizationId(), response.getBranchId(), userId, teamRole,
+                    "STATUS_CHANGE", "SHIPMENT", response.getTrackingNo(),
+                    "Set " + response.getTrackingNo() + " to " + response.getStatus());
+        }
+        return response;
     }
 
     @PostMapping("/{trackingNo}/cancel")
@@ -93,7 +107,11 @@ public class ShipmentController {
             @PathVariable String trackingNo,
             @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
             @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
-            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
-        return shipmentService.cancel(trackingNo, organizationId, teamRole, branchId);
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole,
+            @RequestHeader(value = "X-Deego-User-Id", required = false) Long userId) {
+        ShipmentResponse response = shipmentService.cancel(trackingNo, organizationId, teamRole, branchId);
+        activityLog.record(response.getOrganizationId(), response.getBranchId(), userId, teamRole,
+                "CANCEL_SHIPMENT", "SHIPMENT", response.getTrackingNo(), "Cancelled " + response.getTrackingNo());
+        return response;
     }
 }

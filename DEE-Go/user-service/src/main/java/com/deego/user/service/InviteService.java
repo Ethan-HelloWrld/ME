@@ -58,6 +58,7 @@ public class InviteService {
     private final OrganizationMemberMapper memberMapper;
     private final SesMailSender mailSender;
     private final PasswordEncoder passwordEncoder;
+    private final ActivityService activityService;
     private final RestClient http;
     private final String fleetUrl;
     private final SecureRandom random = new SecureRandom();
@@ -72,6 +73,7 @@ public class InviteService {
             OrganizationMemberMapper memberMapper,
             SesMailSender mailSender,
             PasswordEncoder passwordEncoder,
+            ActivityService activityService,
             RestClient.Builder restClientBuilder,
             @Value("${fleet.service-url:http://localhost:8085}") String fleetUrl) {
         this.authService = authService;
@@ -84,6 +86,7 @@ public class InviteService {
         this.memberMapper = memberMapper;
         this.mailSender = mailSender;
         this.passwordEncoder = passwordEncoder;
+        this.activityService = activityService;
         this.http = restClientBuilder.build();
         this.fleetUrl = fleetUrl;
     }
@@ -94,8 +97,13 @@ public class InviteService {
         OrganizationMember owner = requireOwner(caller);
         com.deego.user.dto.BranchResponse branch = branchService.openBranch(
                 owner.getOrganizationId(), request.getName());
-        return store(caller, requireBranch(branch.getId()), "MANAGER",
+        InviteDraft draft = store(caller, requireBranch(branch.getId()), "MANAGER",
                 request.getManagerEmail(), request.getManagerName());
+        activityService.record(draft.getResponse().getOrganizationId(), draft.getResponse().getBranchId(),
+                caller.getId(), branchService.teamRoleFor(caller.getId()), "OPEN_BRANCH", "BRANCH",
+                String.valueOf(draft.getResponse().getBranchId()),
+                "Opened " + request.getName().trim());
+        return draft;
     }
 
     @Transactional
@@ -107,7 +115,12 @@ public class InviteService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Role must be MANAGER, STAFF, or COURIER");
         }
         assertCanInvite(caller, branch, role);
-        return store(caller, branch, role, request.getEmail(), request.getFullName());
+        InviteDraft draft = store(caller, branch, role, request.getEmail(), request.getFullName());
+        activityService.record(branch.getOrganizationId(), branch.getId(), caller.getId(),
+                branchService.teamRoleFor(caller.getId()), "INVITE", "ACCOUNT",
+                String.valueOf(draft.getResponse().getId()),
+                "Invited " + request.getFullName().trim() + " as " + role);
+        return draft;
     }
 
     public void send(InviteDraft draft) {
@@ -183,6 +196,9 @@ public class InviteService {
         invite.setStatus("CLAIMED");
         invite.setClaimedAt(LocalDateTime.now());
         inviteMapper.updateById(invite);
+        activityService.record(invite.getOrganizationId(), invite.getBranchId(), user.getId(),
+                invite.getMemberRole(), "CLAIM_INVITE", "ACCOUNT", String.valueOf(user.getId()),
+                "Claimed the " + invite.getMemberRole() + " invite");
         return authService.startSession(user);
     }
 

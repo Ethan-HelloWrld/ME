@@ -1,5 +1,6 @@
 package com.deego.ai_agent_service.controller;
 
+import com.deego.ai_agent_service.client.ActivityLog;
 import com.deego.ai_agent_service.dto.ApplyPlanRequest;
 import com.deego.ai_agent_service.dto.CreatePlanRequest;
 import com.deego.ai_agent_service.dto.DecidePlanRequest;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -21,14 +23,25 @@ import org.springframework.web.bind.annotation.RestController;
 public class PlanController {
 
     private final PlanService planService;
+    private final ActivityLog activityLog;
 
-    public PlanController(PlanService planService) {
+    public PlanController(PlanService planService, ActivityLog activityLog) {
         this.planService = planService;
+        this.activityLog = activityLog;
     }
 
     @PostMapping
-    public PlanResponse draft(@Valid @RequestBody CreatePlanRequest request) {
-        return planService.draft(request);
+    public PlanResponse draft(
+            @Valid @RequestBody CreatePlanRequest request,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole,
+            @RequestHeader(value = "X-Deego-User-Id", required = false) Long userId) {
+        PlanResponse response = planService.draft(request);
+        activityLog.record(organizationId, branchId, userId, teamRole,
+                "CREATE_PLAN", "PLAN", String.valueOf(response.getId()),
+                "Drafted a plan for incident " + response.getIncidentId());
+        return response;
     }
 
     @GetMapping("/{id}")
@@ -37,23 +50,59 @@ public class PlanController {
     }
 
     @PostMapping("/{id}/approve")
-    public PlanResponse approve(@PathVariable Long id, @RequestBody(required = false) DecidePlanRequest request) {
-        return planService.approve(id, request);
+    public PlanResponse approve(
+            @PathVariable Long id,
+            @RequestBody(required = false) DecidePlanRequest request,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole,
+            @RequestHeader(value = "X-Deego-User-Id", required = false) Long userId) {
+        PlanResponse response = planService.approve(id, request);
+        activityLog.record(organizationId, branchId, userId, teamRole,
+                "APPROVE_PLAN", "PLAN", String.valueOf(response.getId()), "Approved plan " + response.getId());
+        return response;
     }
 
     @PostMapping("/{id}/reject")
-    public PlanResponse reject(@PathVariable Long id, @RequestBody(required = false) DecidePlanRequest request) {
-        return planService.reject(id, request);
+    public PlanResponse reject(
+            @PathVariable Long id,
+            @RequestBody(required = false) DecidePlanRequest request,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole,
+            @RequestHeader(value = "X-Deego-User-Id", required = false) Long userId) {
+        PlanResponse response = planService.reject(id, request);
+        activityLog.record(organizationId, branchId, userId, teamRole,
+                "REJECT_PLAN", "PLAN", String.valueOf(response.getId()), "Rejected plan " + response.getId());
+        return response;
     }
 
     @PostMapping("/{id}/revise")
-    public PlanResponse revise(@PathVariable Long id, @Valid @RequestBody RevisePlanRequest request) {
-        return planService.revise(id, request.getTrackingNos());
+    public PlanResponse revise(
+            @PathVariable Long id,
+            @Valid @RequestBody RevisePlanRequest request,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole,
+            @RequestHeader(value = "X-Deego-User-Id", required = false) Long userId) {
+        PlanResponse response = planService.revise(id, request.getTrackingNos());
+        activityLog.record(organizationId, branchId, userId, teamRole,
+                "REVISE_PLAN", "PLAN", String.valueOf(response.getId()), "Revised plan " + response.getId());
+        return response;
     }
 
     @PostMapping("/{id}/apply")
-    public PlanResponse apply(@PathVariable Long id, @Valid @RequestBody ApplyPlanRequest request) {
-        return planService.apply(id, request);
+    public PlanResponse apply(
+            @PathVariable Long id,
+            @Valid @RequestBody ApplyPlanRequest request,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole,
+            @RequestHeader(value = "X-Deego-User-Id", required = false) Long userId) {
+        PlanResponse response = planService.apply(id, request);
+        activityLog.record(organizationId, branchId, userId, teamRole,
+                "APPLY_PLAN", "PLAN", String.valueOf(response.getId()), "Applied plan " + response.getId());
+        return response;
     }
 
     @PostMapping("/incidents/{incidentId}/finish")

@@ -3,23 +3,28 @@ package com.deego.user.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.deego.user.domain.AccountInvite;
+import com.deego.user.domain.ActivityEvent;
 import com.deego.user.domain.AppUser;
 import com.deego.user.domain.Branch;
 import com.deego.user.domain.OrganizationMember;
 import com.deego.user.domain.Team;
 import com.deego.user.domain.TeamMember;
 import com.deego.user.dto.AccountResponse;
+import com.deego.user.dto.ActivityResponse;
 import com.deego.user.dto.BranchMove;
 import com.deego.user.dto.BranchResponse;
 import com.deego.user.dto.DeleteBranchRequest;
 import com.deego.user.dto.MoveAccountRequest;
 import com.deego.user.mapper.AccountInviteMapper;
+import com.deego.user.mapper.ActivityEventMapper;
 import com.deego.user.mapper.AppUserMapper;
 import com.deego.user.mapper.BranchMapper;
 import com.deego.user.mapper.OrganizationMapper;
 import com.deego.user.mapper.OrganizationMemberMapper;
 import com.deego.user.mapper.TeamMapper;
 import com.deego.user.mapper.TeamMemberMapper;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -50,6 +55,8 @@ public class AccountService {
     private final TeamMapper teamMapper;
     private final TeamMemberMapper teamMemberMapper;
     private final AccountInviteMapper inviteMapper;
+    private final ActivityEventMapper activityMapper;
+    private final ActivityService activityService;
     private final RestClient http;
     private final String fleetUrl;
 
@@ -62,6 +69,8 @@ public class AccountService {
             TeamMapper teamMapper,
             TeamMemberMapper teamMemberMapper,
             AccountInviteMapper inviteMapper,
+            ActivityEventMapper activityMapper,
+            ActivityService activityService,
             RestClient.Builder restClientBuilder,
             @Value("${fleet.service-url:http://localhost:8085}") String fleetUrl) {
         this.authService = authService;
@@ -73,6 +82,8 @@ public class AccountService {
         this.teamMapper = teamMapper;
         this.teamMemberMapper = teamMemberMapper;
         this.inviteMapper = inviteMapper;
+        this.activityMapper = activityMapper;
+        this.activityService = activityService;
         this.http = restClientBuilder.build();
         this.fleetUrl = fleetUrl;
     }
@@ -108,6 +119,54 @@ public class AccountService {
             }
         }
         return own;
+    }
+
+    public List<ActivityResponse> listActivity(String authorization, LocalDate day, Long branchId) {
+        if (day == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Day is required");
+        }
+        AppUser caller = authService.requireCaller(authorization);
+        OrganizationMember membership = organization(caller.getId());
+        TeamMember teamMember = teamMembership(caller.getId());
+        if (membership == null || teamMember == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed for this organization");
+        }
+        String role = teamMember.getMemberRole();
+        if (!"OWNER".equals(role) && !"MANAGER".equals(role)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed for this organization");
+        }
+        Long scope = branchId;
+        if ("MANAGER".equals(role)) {
+            Team team = teamMapper.selectById(teamMember.getTeamId());
+            if (team == null) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed for this organization");
+            }
+            if (branchId != null && !branchId.equals(team.getBranchId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed for this branch");
+            }
+            scope = team.getBranchId();
+        } else if (branchId != null) {
+            Branch branch = requireBranch(branchId);
+            if (!membership.getOrganizationId().equals(branch.getOrganizationId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed for this branch");
+            }
+        }
+        LocalDateTime start = day.atStartOfDay();
+        LocalDateTime end = day.plusDays(1).atStartOfDay();
+        LambdaQueryWrapper<ActivityEvent> query = new LambdaQueryWrapper<ActivityEvent>()
+                .eq(ActivityEvent::getOrganizationId, membership.getOrganizationId())
+                .ge(ActivityEvent::getOccurredAt, start)
+                .lt(ActivityEvent::getOccurredAt, end)
+                .orderByAsc(ActivityEvent::getOccurredAt)
+                .orderByAsc(ActivityEvent::getId);
+        if (scope != null) {
+            query.eq(ActivityEvent::getBranchId, scope);
+        }
+        List<ActivityResponse> responses = new ArrayList<>();
+        for (ActivityEvent event : activityMapper.selectList(query)) {
+            responses.add(toActivity(event));
+        }
+        return responses;
     }
 
     public List<AccountResponse> list(String authorization, Long branchId) {
@@ -167,6 +226,9 @@ public class AccountService {
         target.setEnabled(false);
         userMapper.updateById(target);
         authService.revokeSessions(target.getId());
+        activityService.record(branch.getOrganizationId(), branch.getId(), caller.getId(),
+                callerMember.getMemberRole(), "DEACTIVATE_ACCOUNT", "ACCOUNT",
+                String.valueOf(target.getId()), "Deactivated " + target.getFullName());
         return toResponse(target, targetMember, branch);
     }
 
@@ -235,6 +297,13 @@ public class AccountService {
             nextRole = managed(destination, new HashSet<>()) ? "STAFF" : "MANAGER";
         }
         place(target, targetMember, destination, nextRole);
+        String actorRole = branchService.teamRoleFor(caller.getId());
+        activityService.record(source.getOrganizationId(), source.getId(), caller.getId(), actorRole,
+                "MOVE_ACCOUNT", "ACCOUNT", String.valueOf(target.getId()),
+                "Moved " + target.getFullName() + " to branch " + destination.getId());
+        activityService.record(destination.getOrganizationId(), destination.getId(), caller.getId(), actorRole,
+                "MOVE_ACCOUNT", "ACCOUNT", String.valueOf(target.getId()),
+                target.getFullName() + " arrived from branch " + source.getId());
         return toResponse(target, targetMember, destination);
     }
 
@@ -280,6 +349,9 @@ public class AccountService {
         teamMemberMapper.delete(new LambdaQueryWrapper<TeamMember>().eq(TeamMember::getTeamId, team.getId()));
         teamMapper.deleteById(team.getId());
         branchMapper.deleteById(branch.getId());
+        activityService.record(branch.getOrganizationId(), branch.getId(), caller.getId(),
+                branchService.teamRoleFor(caller.getId()), "DELETE_BRANCH", "BRANCH",
+                String.valueOf(branch.getId()), "Deleted " + branch.getName() + " (" + outcome + ")");
         return couriers;
     }
 
@@ -524,6 +596,21 @@ public class AccountService {
         response.setEnabled(user.getEnabled());
         response.setBranchId(branch.getId());
         response.setTeamId(member.getTeamId());
+        return response;
+    }
+
+    private ActivityResponse toActivity(ActivityEvent event) {
+        ActivityResponse response = new ActivityResponse();
+        response.setId(event.getId());
+        response.setOccurredAt(event.getOccurredAt());
+        response.setOrganizationId(event.getOrganizationId());
+        response.setBranchId(event.getBranchId());
+        response.setActorUserId(event.getActorUserId());
+        response.setTeamRole(event.getTeamRole());
+        response.setAction(event.getAction());
+        response.setTargetType(event.getTargetType());
+        response.setTargetId(event.getTargetId());
+        response.setDetail(event.getDetail());
         return response;
     }
 }

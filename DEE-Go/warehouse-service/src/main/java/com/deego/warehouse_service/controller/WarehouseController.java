@@ -1,5 +1,6 @@
 package com.deego.warehouse_service.controller;
 
+import com.deego.warehouse_service.client.ActivityLog;
 import com.deego.warehouse_service.dto.ArriveRequest;
 import com.deego.warehouse_service.dto.ArriveResponse;
 import com.deego.warehouse_service.dto.BacklogResponse;
@@ -27,9 +28,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class WarehouseController {
 
     private final WarehouseService warehouseService;
+    private final ActivityLog activityLog;
 
-    public WarehouseController(WarehouseService warehouseService) {
+    public WarehouseController(WarehouseService warehouseService, ActivityLog activityLog) {
         this.warehouseService = warehouseService;
+        this.activityLog = activityLog;
     }
 
     @PostMapping
@@ -37,8 +40,12 @@ public class WarehouseController {
             @Valid @RequestBody OpenWarehouseRequest request,
             @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
             @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
-            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
-        return warehouseService.open(request, organizationId, branchId, teamRole);
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole,
+            @RequestHeader(value = "X-Deego-User-Id", required = false) Long userId) {
+        WarehouseResponse response = warehouseService.open(request, organizationId, branchId, teamRole);
+        activityLog.record(response.getOrganizationId(), response.getBranchId(), userId, teamRole,
+                "OPEN_DOCK", "DOCK", String.valueOf(response.getId()), "Opened dock " + response.getCode());
+        return response;
     }
 
     @GetMapping
@@ -53,17 +60,29 @@ public class WarehouseController {
     @PostMapping("/arrivals")
     public ArriveResponse arrive(
             @Valid @RequestBody ArriveRequest request,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
             @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
-            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
-        return warehouseService.arrive(request, branchId, teamRole);
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole,
+            @RequestHeader(value = "X-Deego-User-Id", required = false) Long userId) {
+        ArriveResponse response = warehouseService.arrive(request, branchId, teamRole);
+        Long recordedBranch = response.getBranchId() != null ? response.getBranchId() : branchId;
+        activityLog.record(organizationId, recordedBranch, userId, teamRole,
+                "ARRIVE", "SHIPMENT", response.getTrackingNo(), "Arrived " + response.getTrackingNo());
+        return response;
     }
 
     @PostMapping("/sorts")
     public SortResponse sort(
             @Valid @RequestBody SortRequest request,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
             @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
-            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
-        return warehouseService.sort(request, branchId, teamRole);
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole,
+            @RequestHeader(value = "X-Deego-User-Id", required = false) Long userId) {
+        SortResponse response = warehouseService.sort(request, branchId, teamRole);
+        Long recordedBranch = response.getBranchId() != null ? response.getBranchId() : branchId;
+        activityLog.record(organizationId, recordedBranch, userId, teamRole,
+                "SORT", "SHIPMENT", response.getTrackingNo(), "Sorted " + response.getTrackingNo());
+        return response;
     }
 
     @GetMapping("/parcels/{trackingNo}")

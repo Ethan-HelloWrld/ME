@@ -105,6 +105,7 @@ We will add to this list as we go. Order is not a promise of the next slice.
 - Plan limits are written and not enforced. Payment is later. Small books, opens the label, and tracks. Growing also opens a branch, invites people, posts a day report, and sends customer email. Larger also registers a webhook.
 - Load balancing. One container per service today. The gateway uses a fixed address, and each service calls the others at one URL. A normal startup leaves Nacos off. Spreading calls across more than one copy of a service is not built.
 - Stop times, failure reasons, delay minutes, the shift trail, dock wait, and van load. `test-shipment-tracking.sh`, `test-operations.sh`, and `test-chat.sh` passed after the rebuild on 2026-12-12. The full suite has not been re-run.
+- Activity log. Written and compiled. Rebuild the gateway, the account service, shipment, tracking, routing, fleet, warehouse, and the AI service, then run `test-activity.sh`.
 - Partner API `/partner/v1` (book, label, track, reschedule).
 - Label bytes instead of a stub path.
 - A model call inside `understand()` so other wording maps onto the actions the services already have.
@@ -118,6 +119,21 @@ We will add to this list as we go. Order is not a promise of the next slice.
 ---
 
 ## Changelog
+
+### 2026-12-12 10:29 (UTC+8) — an activity log names who did what
+
+**Status:** The code is in the tree. Rebuild the gateway, the account service, shipment, tracking, routing, fleet, warehouse, and the AI service before the suite checks it.
+
+**What it does**
+
+- `activity_log` stores the time, the organization, the branch, the person, the team role, the action, and one line of detail.
+- The gateway passes the user id and refuses a public write to the log.
+- An owner reads the organization for a day and can narrow it to a branch. A manager reads only their own branch. Staff and couriers cannot open it.
+- A move writes a line on the branch the person left and a line on the branch they joined. A scan is one line. The status update that follows it is not a second line.
+
+**Verified**
+
+- `mvn -pl user-service,api-gateway,shipment-service,tracking-service,routing-service,fleet-service,warehouse-service,ai-agent-service -am -DskipTests compile` succeeded. `bash -n` passed on `test-activity.sh`. The containers are not rebuilt yet.
 
 ### 2026-12-12 10:17 (UTC+8) — the day is counted from the work
 
@@ -914,12 +930,12 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-12 10:17 UTC+8)
+## Current snapshot (as of 2026-12-12 10:29 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | The suite passed 2026-12-12 through branch stamps and moving or deleting a branch. After the rebuild, shipment tracking, the operations checks, and chat passed. Plan limits are not enforced. Load balancing is not built. |
+| Runnable & tested live | The suite passed 2026-12-12 through the operations checks. The activity log is compiled and still needs a rebuild. Plan limits are not enforced. Load balancing is not built. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
@@ -954,7 +970,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. The branch work passed on 2026-12-12. Shipment tracking, the operations checks, and chat passed after the rebuild. Load balancing stays on the list.
+The working list is **To-do** at the top of this file. The branch work passed on 2026-12-12. Next check is the activity-log rebuild, then `test-activity.sh`. Load balancing stays on the list.
 
 ---
 

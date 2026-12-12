@@ -33,6 +33,7 @@ import java.util.HexFormat;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -59,6 +60,7 @@ public class AuthService {
     private final BranchService branchService;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final ActivityService activityService;
     private final SecureRandom random = new SecureRandom();
 
     public AuthService(
@@ -72,7 +74,8 @@ public class AuthService {
             SesMailSender mailSender,
             BranchService branchService,
             PasswordEncoder passwordEncoder,
-            JwtService jwtService) {
+            JwtService jwtService,
+            @Lazy ActivityService activityService) {
         this.userMapper = userMapper;
         this.organizationMapper = organizationMapper;
         this.memberMapper = memberMapper;
@@ -84,6 +87,7 @@ public class AuthService {
         this.branchService = branchService;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.activityService = activityService;
     }
 
     @Transactional
@@ -153,7 +157,11 @@ public class AuthService {
                 plan = org.getPlan();
             }
         }
-        return toAuthResponse(user, orgId, plan);
+        AuthResponse response = toAuthResponse(user, orgId, plan);
+        activityService.record(response.getOrganizationId(), response.getBranchId(), user.getId(),
+                branchService.teamRoleFor(user.getId()), "LOGIN", "ACCOUNT",
+                String.valueOf(user.getId()), "Signed in");
+        return response;
     }
 
     @Transactional
@@ -176,6 +184,9 @@ public class AuthService {
         }
         revoke(row);
         revokeAccess(access, row.getUserId());
+        activityService.record(organizationId(row.getUserId()), branchService.branchIdFor(row.getUserId()),
+                row.getUserId(), branchService.teamRoleFor(row.getUserId()), "LOGOUT", "ACCOUNT",
+                String.valueOf(row.getUserId()), "Signed out");
     }
 
     public void sendVerification(String email, String token) {
@@ -286,6 +297,9 @@ public class AuthService {
         row.setUsedAt(LocalDateTime.now());
         passwordResetMapper.updateById(row);
         revokeAll(user.getId());
+        activityService.record(organizationId(user.getId()), branchService.branchIdFor(user.getId()),
+                user.getId(), branchService.teamRoleFor(user.getId()), "CHANGE_PASSWORD", "ACCOUNT",
+                String.valueOf(user.getId()), "Changed the password");
     }
 
     public AppUser requireCaller(String authorization) {

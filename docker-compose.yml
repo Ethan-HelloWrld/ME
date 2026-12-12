@@ -148,6 +148,7 @@ services:
       <<: *db-env
       PORT: 8082
       DB_URL: "jdbc:mysql://mysql:3306/shipment_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+      USER_SERVICE_URL: http://user-service:8081
     ports:
       - "127.0.0.1:8082:8082"
 
@@ -166,6 +167,7 @@ services:
       SHIPMENT_SERVICE_URL: http://shipment-service:8082
       NOTIFICATION_SERVICE_URL: http://notification-service:8087
       ROUTING_SERVICE_URL: http://routing-service:8086
+      USER_SERVICE_URL: http://user-service:8081
       JAVA_TOOL_OPTIONS: "-Xmx192m -XX:ActiveProcessorCount=2 -Dspring.cloud.openfeign.client.config.shipment-service.url=http://shipment-service:8082 -Dspring.cloud.openfeign.client.config.notification-service.url=http://notification-service:8087 -Dspring.cloud.openfeign.client.config.routing-service.url=http://routing-service:8086"
     ports:
       - "127.0.0.1:8083:8083"
@@ -181,6 +183,7 @@ services:
       PORT: 8084
       DB_URL: "jdbc:mysql://mysql:3306/warehouse_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
       TRACKING_SERVICE_URL: http://tracking-service:8083
+      USER_SERVICE_URL: http://user-service:8081
     ports:
       - "127.0.0.1:8084:8084"
 
@@ -197,6 +200,7 @@ services:
       SPRING_DATA_REDIS_HOST: redis
       AI_AGENT_SERVICE_URL: http://ai-agent-service:8088
       ROUTING_SERVICE_URL: http://routing-service:8086
+      USER_SERVICE_URL: http://user-service:8081
     depends_on:
       mysql:
         condition: service_healthy
@@ -218,6 +222,7 @@ services:
       NOTIFICATION_SERVICE_URL: http://notification-service:8087
       SHIPMENT_SERVICE_URL: http://shipment-service:8082
       TRACKING_SERVICE_URL: http://tracking-service:8083
+      USER_SERVICE_URL: http://user-service:8081
     ports:
       - "127.0.0.1:8086:8086"
 
@@ -253,6 +258,7 @@ services:
       TRACKING_SERVICE_URL: http://tracking-service:8083
       NOTIFICATION_SERVICE_URL: http://notification-service:8087
       ANALYTICS_SERVICE_URL: http://analytics-service:8089
+      USER_SERVICE_URL: http://user-service:8081
     ports:
       - "127.0.0.1:8088:8088"
 

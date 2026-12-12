@@ -1,6 +1,8 @@
 package com.deego.user.controller;
 
 import com.deego.user.dto.AccountResponse;
+import com.deego.user.dto.ActivityResponse;
+import com.deego.user.dto.RecordActivityRequest;
 import com.deego.user.dto.AuthResponse;
 import com.deego.user.dto.BranchResponse;
 import com.deego.user.dto.ClaimInviteRequest;
@@ -18,11 +20,13 @@ import com.deego.user.dto.ResetRequest;
 import com.deego.user.dto.VerifyEmailRequest;
 import com.deego.user.security.TurnstileCheck;
 import com.deego.user.service.AccountService;
+import com.deego.user.service.ActivityService;
 import com.deego.user.service.AuthService;
 import com.deego.user.service.CourierPlacement;
 import com.deego.user.service.InviteDraft;
 import com.deego.user.service.InviteService;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -33,6 +37,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -43,13 +48,15 @@ public class AuthController {
     private final AuthService authService;
     private final InviteService inviteService;
     private final AccountService accountService;
+    private final ActivityService activityService;
     private final TurnstileCheck turnstileCheck;
 
     public AuthController(AuthService authService, InviteService inviteService, AccountService accountService,
-            TurnstileCheck turnstileCheck) {
+            ActivityService activityService, TurnstileCheck turnstileCheck) {
         this.authService = authService;
         this.inviteService = inviteService;
         this.accountService = accountService;
+        this.activityService = activityService;
         this.turnstileCheck = turnstileCheck;
     }
 
@@ -175,6 +182,22 @@ public class AuthController {
         AuthResponse response = inviteService.claim(request);
         inviteService.ensureCourier(response);
         return response;
+    }
+
+    @PostMapping("/activity")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void recordActivity(@Valid @RequestBody RecordActivityRequest request) {
+        activityService.record(request.getOrganizationId(), request.getBranchId(), request.getActorUserId(),
+                request.getTeamRole(), request.getAction(), request.getTargetType(), request.getTargetId(),
+                request.getDetail());
+    }
+
+    @GetMapping("/activity")
+    public List<ActivityResponse> activity(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestParam(required = false) LocalDate day,
+            @RequestParam(required = false) Long branchId) {
+        return accountService.listActivity(authorization, day, branchId);
     }
 
     @GetMapping("/sessions/{jti}")
