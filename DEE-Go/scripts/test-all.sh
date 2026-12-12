@@ -8,6 +8,7 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 
 bash "$DIR/test-health.sh"
 bash "$DIR/test-auth.sh"
+bash "$DIR/test-invite.sh"
 bash "$DIR/test-gateway.sh"
 bash "$DIR/test-shipment-tracking.sh"
 bash "$DIR/test-warehouse.sh"

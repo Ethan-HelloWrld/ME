@@ -15,6 +15,7 @@ public class AppUser {
     private String fullName;
     private String role;
     private Boolean enabled;
+    private Boolean emailVerified;
     private LocalDateTime createdAt;
 
     public Long getId() {
@@ -63,6 +64,14 @@ public class AppUser {
 
     public void setEnabled(Boolean enabled) {
         this.enabled = enabled;
+    }
+
+    public Boolean getEmailVerified() {
+        return emailVerified;
+    }
+
+    public void setEmailVerified(Boolean emailVerified) {
+        this.emailVerified = emailVerified;
     }
 
     public LocalDateTime getCreatedAt() {

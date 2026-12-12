@@ -59,6 +59,32 @@ public class BranchService {
         teamMemberMapper.insert(member);
     }
 
+    @Transactional
+    public BranchResponse openBranch(Long organizationId, String name) {
+        String branchName = name.trim();
+        Long existing = branchMapper.selectCount(
+                new LambdaQueryWrapper<Branch>()
+                        .eq(Branch::getOrganizationId, organizationId)
+                        .eq(Branch::getName, branchName));
+        if (existing != null && existing > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Branch name already used");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        Branch branch = new Branch();
+        branch.setOrganizationId(organizationId);
+        branch.setName(branchName);
+        branch.setMainBranch(false);
+        branch.setCreatedAt(now);
+        branchMapper.insert(branch);
+
+        Team team = new Team();
+        team.setBranchId(branch.getId());
+        team.setName(branchName);
+        team.setCreatedAt(now);
+        teamMapper.insert(team);
+        return toResponse(branch);
+    }
+
     public Long branchIdFor(Long userId) {
         TeamMember member = membership(userId);
         if (member == null) {

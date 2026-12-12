@@ -2,13 +2,19 @@ package com.deego.user.controller;
 
 import com.deego.user.dto.AuthResponse;
 import com.deego.user.dto.BranchResponse;
-import com.deego.user.service.BranchService;
+import com.deego.user.dto.ClaimInviteRequest;
+import com.deego.user.dto.CreateBranchRequest;
+import com.deego.user.dto.CreateInviteRequest;
 import com.deego.user.dto.ForgotRequest;
+import com.deego.user.dto.InviteResponse;
 import com.deego.user.dto.LoginRequest;
 import com.deego.user.dto.RefreshRequest;
 import com.deego.user.dto.RegisterRequest;
 import com.deego.user.dto.ResetRequest;
 import com.deego.user.service.AuthService;
+import com.deego.user.service.BranchService;
+import com.deego.user.service.InviteDraft;
+import com.deego.user.service.InviteService;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpHeaders;
@@ -29,10 +35,12 @@ public class AuthController {
 
     private final AuthService authService;
     private final BranchService branchService;
+    private final InviteService inviteService;
 
-    public AuthController(AuthService authService, BranchService branchService) {
+    public AuthController(AuthService authService, BranchService branchService, InviteService inviteService) {
         this.authService = authService;
         this.branchService = branchService;
+        this.inviteService = inviteService;
     }
 
     @PostMapping("/register")
@@ -74,6 +82,38 @@ public class AuthController {
     @GetMapping("/organizations/{organizationId}/branches")
     public List<BranchResponse> branches(@PathVariable Long organizationId) {
         return branchService.list(organizationId);
+    }
+
+    @PostMapping("/branches")
+    public InviteResponse createBranch(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Valid @RequestBody CreateBranchRequest request) {
+        InviteDraft draft = inviteService.createBranch(authorization, request);
+        inviteService.send(draft);
+        return draft.getResponse();
+    }
+
+    @PostMapping("/invites")
+    public InviteResponse invite(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Valid @RequestBody CreateInviteRequest request) {
+        InviteDraft draft = inviteService.invite(authorization, request);
+        inviteService.send(draft);
+        return draft.getResponse();
+    }
+
+    @GetMapping("/branches/{branchId}/invites")
+    public List<InviteResponse> invites(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable Long branchId) {
+        return inviteService.list(authorization, branchId);
+    }
+
+    @PostMapping("/invites/claim")
+    public AuthResponse claim(@Valid @RequestBody ClaimInviteRequest request) {
+        AuthResponse response = inviteService.claim(request);
+        inviteService.ensureCourier(response);
+        return response;
     }
 
     @GetMapping("/sessions/{jti}")

@@ -89,11 +89,11 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 **Confirm the last slice**
 
-- Rebuild user-service. Wait until health on 8081 is `UP`, then `bash DEE-Go/scripts/test-auth.sh`. Register should return a main branch and a team.
+- Rebuild user-service. Wait until health on 8081 is `UP`, then `bash DEE-Go/scripts/test-auth.sh` and `bash DEE-Go/scripts/test-invite.sh`.
 
 **Close the processes above**
 
-- Invites, then email verification and Turnstile, then branch rules on accounts and on parcels. The model is in the frontend notes.
+- Email verification and Turnstile on the owner’s public register, then branch rules on accounts and on parcels. Invites are written and still need this rebuild.
 
 **When the SES account is ready**
 
@@ -116,6 +116,20 @@ We will add to this list as we go. Order is not a promise of the next slice.
 ---
 
 ## Changelog
+
+### 2026-12-12 08:04 (UTC+8) — invites claim an account on a branch
+
+**Status:** The code is in the tree. Rebuild user-service before the suite checks an invite.
+
+**What it does**
+
+- The owner invites `STAFF` or `COURIER` onto a branch, and invites the one `MANAGER` when opening any branch other than main. A manager can invite staff and couriers onto their own branch only. The main branch rejects a manager invite.
+- The invite stores the name, email, branch, and role. The claim code is mailed and is not in the response. It lasts 7 days. `POST /auth/invites/claim` sets the password, marks the email verified, joins the team, and signs them in. A courier claim also asks fleet to open their courier row.
+- A bad or unknown code is 400. An email that already has an account is 409. Someone outside the organization is 403.
+
+**Verified**
+
+- `mvn -pl user-service -am -DskipTests compile` succeeded. `bash -n` passed on `test-invite.sh`. The container is not rebuilt yet.
 
 ### 2026-12-10 09:26 (UTC+8) — an organization opens on a main branch
 
@@ -792,12 +806,12 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-10 09:26 UTC+8)
+## Current snapshot (as of 2026-12-12 08:04 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | The suite passed 2026-12-10 through a delay ending on the van and the parcels. A new organization now opens a main branch in source, and that still needs a user-service rebuild. |
+| Runnable & tested live | The suite passed 2026-12-10 through a delay ending on the van and the parcels. Invites are compiled and still need a user-service rebuild. The main-branch register from the previous slice is in the same rebuild. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
@@ -832,7 +846,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. The delay ending passed. Next check is the user-service rebuild, then `test-auth.sh`. After that: invites, then email verification and Turnstile, then branch rules on accounts and parcels.
+The working list is **To-do** at the top of this file. The delay ending passed. Next check is the user-service rebuild, then `test-auth.sh` and `test-invite.sh`. After that: email verification and Turnstile, then branch rules on accounts and parcels.
 
 ---
 

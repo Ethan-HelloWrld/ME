@@ -99,6 +99,7 @@ public class AuthService {
         user.setFullName(req.getFullName());
         user.setRole(role);
         user.setEnabled(true);
+        user.setEmailVerified(false);
         user.setCreatedAt(LocalDateTime.now());
         userMapper.insert(user);
 
@@ -203,6 +204,30 @@ public class AuthService {
         row.setUsedAt(LocalDateTime.now());
         passwordResetMapper.updateById(row);
         revokeAll(user.getId());
+    }
+
+    public AppUser requireCaller(String authorization) {
+        Claims claims = accessClaims(authorization);
+        String jti = claims.getId();
+        if (jti == null || jti.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid access token");
+        }
+        requireLiveAccess(jti);
+        long userId;
+        try {
+            userId = Long.parseLong(claims.getSubject());
+        } catch (NumberFormatException ex) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid access token");
+        }
+        AppUser user = userMapper.selectById(userId);
+        if (user == null || !Boolean.TRUE.equals(user.getEnabled())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid access token");
+        }
+        return user;
+    }
+
+    public AuthResponse startSession(AppUser user) {
+        return toAuthResponse(user, organizationId(user.getId()), plan(user.getId()));
     }
 
     public void requireLiveAccess(String jti) {
