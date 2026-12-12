@@ -24,6 +24,9 @@ public class RegisterRequest {
     /** Optional: creates an org with plan SMALL and links this user as OWNER */
     private String organizationName;
 
+    /** Required once TURNSTILE_SECRET is set. Ignored while that secret is empty. */
+    private String turnstileToken;
+
     public String getEmail() {
         return email;
     }
@@ -62,5 +65,13 @@ public class RegisterRequest {
 
     public void setOrganizationName(String organizationName) {
         this.organizationName = organizationName;
+    }
+
+    public String getTurnstileToken() {
+        return turnstileToken;
+    }
+
+    public void setTurnstileToken(String turnstileToken) {
+        this.turnstileToken = turnstileToken;
     }
 }

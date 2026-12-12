@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.deego.user.domain.AccessSession;
 import com.deego.user.domain.AppUser;
 import com.deego.user.domain.Organization;
+import com.deego.user.domain.EmailVerification;
 import com.deego.user.domain.OrganizationMember;
 import com.deego.user.domain.PasswordReset;
 import com.deego.user.domain.RefreshToken;
@@ -15,6 +16,7 @@ import com.deego.user.mapper.AccessSessionMapper;
 import com.deego.user.mapper.AppUserMapper;
 import com.deego.user.mapper.OrganizationMapper;
 import com.deego.user.mail.SesMailSender;
+import com.deego.user.mapper.EmailVerificationMapper;
 import com.deego.user.mapper.OrganizationMemberMapper;
 import com.deego.user.mapper.PasswordResetMapper;
 import com.deego.user.mapper.RefreshTokenMapper;
@@ -44,6 +46,7 @@ public class AuthService {
     private static final Set<String> ROLES = Set.of("CUSTOMER", "COURIER", "MANAGER");
     private static final int REFRESH_DAYS = 14;
     private static final int RESET_MINUTES = 15;
+    private static final int VERIFY_HOURS = 24;
 
     private final AppUserMapper userMapper;
     private final OrganizationMapper organizationMapper;
@@ -51,6 +54,7 @@ public class AuthService {
     private final RefreshTokenMapper refreshTokenMapper;
     private final AccessSessionMapper accessSessionMapper;
     private final PasswordResetMapper passwordResetMapper;
+    private final EmailVerificationMapper emailVerificationMapper;
     private final SesMailSender mailSender;
     private final BranchService branchService;
     private final PasswordEncoder passwordEncoder;
@@ -64,6 +68,7 @@ public class AuthService {
             RefreshTokenMapper refreshTokenMapper,
             AccessSessionMapper accessSessionMapper,
             PasswordResetMapper passwordResetMapper,
+            EmailVerificationMapper emailVerificationMapper,
             SesMailSender mailSender,
             BranchService branchService,
             PasswordEncoder passwordEncoder,
@@ -74,6 +79,7 @@ public class AuthService {
         this.refreshTokenMapper = refreshTokenMapper;
         this.accessSessionMapper = accessSessionMapper;
         this.passwordResetMapper = passwordResetMapper;
+        this.emailVerificationMapper = emailVerificationMapper;
         this.mailSender = mailSender;
         this.branchService = branchService;
         this.passwordEncoder = passwordEncoder;
@@ -170,6 +176,82 @@ public class AuthService {
         }
         revoke(row);
         revokeAccess(access, row.getUserId());
+    }
+
+    public void sendVerification(String email, String token) {
+        if (token == null || email == null || email.isBlank()) {
+            return;
+        }
+        try {
+            mailSender.send(
+                    email.trim().toLowerCase(),
+                    "Verify your DEE-Go email",
+                    "Use this code to verify your email. It expires in 24 hours.\n\n" + token);
+        } catch (RuntimeException ex) {
+            log.warn("Verification mail was not accepted: {}", ex.toString());
+        }
+    }
+
+    @Transactional
+    public String prepareVerification(Long userId) {
+        if (userId == null) {
+            return null;
+        }
+        AppUser user = userMapper.selectById(userId);
+        if (user == null || Boolean.TRUE.equals(user.getEmailVerified())) {
+            return null;
+        }
+        return issueVerification(userId);
+    }
+
+    @Transactional
+    public String prepareVerificationForEmail(String email) {
+        if (email == null || email.isBlank()) {
+            return null;
+        }
+        AppUser user = userMapper.selectOne(
+                new LambdaQueryWrapper<AppUser>().eq(AppUser::getEmail, email.trim().toLowerCase()));
+        if (user == null || !Boolean.TRUE.equals(user.getEnabled())
+                || Boolean.TRUE.equals(user.getEmailVerified())) {
+            return null;
+        }
+        return issueVerification(user.getId());
+    }
+
+    private String issueVerification(Long userId) {
+        LocalDateTime now = LocalDateTime.now();
+        emailVerificationMapper.update(null, new LambdaUpdateWrapper<EmailVerification>()
+                .eq(EmailVerification::getUserId, userId)
+                .isNull(EmailVerification::getUsedAt)
+                .set(EmailVerification::getUsedAt, now));
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        String token = HexFormat.of().formatHex(bytes);
+        EmailVerification row = new EmailVerification();
+        row.setUserId(userId);
+        row.setTokenHash(sha256(token));
+        row.setExpiresAt(now.plusHours(VERIFY_HOURS));
+        emailVerificationMapper.insert(row);
+        return token;
+    }
+
+    @Transactional
+    public void verifyEmail(String token) {
+        EmailVerification row = emailVerificationMapper.selectOne(
+                new LambdaQueryWrapper<EmailVerification>()
+                        .eq(EmailVerification::getTokenHash, sha256(token.trim()))
+                        .isNull(EmailVerification::getUsedAt));
+        if (row == null || row.getExpiresAt().isBefore(LocalDateTime.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid verification code");
+        }
+        AppUser user = userMapper.selectById(row.getUserId());
+        if (user == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid verification code");
+        }
+        user.setEmailVerified(true);
+        userMapper.updateById(user);
+        row.setUsedAt(LocalDateTime.now());
+        emailVerificationMapper.updateById(row);
     }
 
     public void sendResetMail(String email, String token) {
@@ -386,6 +468,7 @@ public class AuthService {
         res.setPlan(plan);
         res.setBranchId(branchService.branchIdFor(user.getId()));
         res.setTeamId(branchService.teamIdFor(user.getId()));
+        res.setEmailVerified(Boolean.TRUE.equals(user.getEmailVerified()));
         return res;
     }
 }

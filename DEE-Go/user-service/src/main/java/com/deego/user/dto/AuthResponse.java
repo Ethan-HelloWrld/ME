@@ -12,6 +12,7 @@ public class AuthResponse {
     private String plan;
     private Long branchId;
     private Long teamId;
+    private Boolean emailVerified;
 
     public String getAccessToken() {
         return accessToken;
@@ -91,5 +92,13 @@ public class AuthResponse {
 
     public void setTeamId(Long teamId) {
         this.teamId = teamId;
+    }
+
+    public Boolean getEmailVerified() {
+        return emailVerified;
+    }
+
+    public void setEmailVerified(Boolean emailVerified) {
+        this.emailVerified = emailVerified;
     }
 }

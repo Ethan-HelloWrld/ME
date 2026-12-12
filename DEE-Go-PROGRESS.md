@@ -89,11 +89,11 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 **Confirm the last slice**
 
-- Rebuild user-service. Wait until health on 8081 is `UP`, then `bash DEE-Go/scripts/test-auth.sh` and `bash DEE-Go/scripts/test-invite.sh`.
+- Rebuild user-service. Wait until health on 8081 is `UP`, then `bash DEE-Go/scripts/test-auth.sh`, `bash DEE-Go/scripts/test-invite.sh`, and `bash DEE-Go/scripts/test-verify.sh`.
 
 **Close the processes above**
 
-- Email verification and Turnstile on the owner’s public register, then branch rules on accounts and on parcels. Invites are written and still need this rebuild.
+- Branch rules on accounts, then on parcels. Email verification and Turnstile are written and still need this rebuild. Leave `TURNSTILE_SECRET` empty until the widget is on the register form.
 
 **When the SES account is ready**
 
@@ -116,6 +116,20 @@ We will add to this list as we go. Order is not a promise of the next slice.
 ---
 
 ## Changelog
+
+### 2026-12-12 08:16 (UTC+8) — public register asks for a verified email
+
+**Status:** The code is in the tree. Rebuild user-service before the suite checks verification.
+
+**What it does**
+
+- Register stores the account with `emailVerified` false and mails a code that lasts 24 hours. The code is not in the response. `POST /auth/verify` accepts it and marks the email verified. A bad code is 400. `POST /auth/verify/resend` always returns 200.
+- Login still works before the email is verified, because the code is only in the mail. Invite claim still counts as verified.
+- When `TURNSTILE_SECRET` is set, register requires a Turnstile token and checks it with Cloudflare. A missing or rejected token is 400. If Cloudflare cannot be reached, register is 503. An empty secret skips the check so the local suite can still register.
+
+**Verified**
+
+- `mvn -pl user-service -am -DskipTests compile` succeeded. `bash -n` passed on `test-verify.sh`. The container is not rebuilt yet.
 
 ### 2026-12-12 08:04 (UTC+8) — invites claim an account on a branch
 
@@ -806,12 +820,12 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-12 08:04 UTC+8)
+## Current snapshot (as of 2026-12-12 08:16 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | The suite passed 2026-12-10 through a delay ending on the van and the parcels. Invites are compiled and still need a user-service rebuild. The main-branch register from the previous slice is in the same rebuild. |
+| Runnable & tested live | The suite passed 2026-12-10 through a delay ending on the van and the parcels. Invites, email verification, and Turnstile are compiled and still need a user-service rebuild. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
@@ -846,7 +860,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. The delay ending passed. Next check is the user-service rebuild, then `test-auth.sh` and `test-invite.sh`. After that: email verification and Turnstile, then branch rules on accounts and parcels.
+The working list is **To-do** at the top of this file. The delay ending passed. Next check is the user-service rebuild, then `test-auth.sh`, `test-invite.sh`, and `test-verify.sh`. After that: branch rules on accounts, then on parcels.
 
 ---
 

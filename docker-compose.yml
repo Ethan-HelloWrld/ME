@@ -133,6 +133,7 @@ services:
       AWS_REGION: ${AWS_REGION:-us-east-1}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
       FLEET_SERVICE_URL: http://fleet-service:8085
     ports:
       - "127.0.0.1:8081:8081"

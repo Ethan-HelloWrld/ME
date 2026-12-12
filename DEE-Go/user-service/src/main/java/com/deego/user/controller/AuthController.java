@@ -10,7 +10,10 @@ import com.deego.user.dto.InviteResponse;
 import com.deego.user.dto.LoginRequest;
 import com.deego.user.dto.RefreshRequest;
 import com.deego.user.dto.RegisterRequest;
+import com.deego.user.dto.ResendVerificationRequest;
 import com.deego.user.dto.ResetRequest;
+import com.deego.user.dto.VerifyEmailRequest;
+import com.deego.user.security.TurnstileCheck;
 import com.deego.user.service.AuthService;
 import com.deego.user.service.BranchService;
 import com.deego.user.service.InviteDraft;
@@ -36,16 +39,23 @@ public class AuthController {
     private final AuthService authService;
     private final BranchService branchService;
     private final InviteService inviteService;
+    private final TurnstileCheck turnstileCheck;
 
-    public AuthController(AuthService authService, BranchService branchService, InviteService inviteService) {
+    public AuthController(AuthService authService, BranchService branchService, InviteService inviteService,
+            TurnstileCheck turnstileCheck) {
         this.authService = authService;
         this.branchService = branchService;
         this.inviteService = inviteService;
+        this.turnstileCheck = turnstileCheck;
     }
 
     @PostMapping("/register")
     public AuthResponse register(@Valid @RequestBody RegisterRequest request) {
-        return authService.register(request);
+        turnstileCheck.check(request.getTurnstileToken());
+        AuthResponse response = authService.register(request);
+        String token = authService.prepareVerification(response.getUserId());
+        authService.sendVerification(response.getEmail(), token);
+        return response;
     }
 
     @PostMapping("/login")
@@ -64,6 +74,19 @@ public class AuthController {
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @Valid @RequestBody RefreshRequest request) {
         authService.logout(request.getRefreshToken(), authorization);
+    }
+
+    @PostMapping("/verify")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void verify(@Valid @RequestBody VerifyEmailRequest request) {
+        authService.verifyEmail(request.getToken());
+    }
+
+    @PostMapping("/verify/resend")
+    public ResponseEntity<Void> resendVerification(@Valid @RequestBody ResendVerificationRequest request) {
+        String token = authService.prepareVerificationForEmail(request.getEmail());
+        authService.sendVerification(request.getEmail(), token);
+        return ResponseEntity.ok().build();
     }
 
     @PostMapping("/forgot")

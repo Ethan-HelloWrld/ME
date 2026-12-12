@@ -91,7 +91,7 @@ An organization has branches. Each branch has one team.
 - Every other branch has a manager. That manager manages the accounts on their own team.
 - General staff manage parcels, routes, and couriers for their branch.
 - Couriers have accounts and do the shift, the scan, and the delay report themselves.
-- Staff, managers, and couriers join by an email invite. The invite already sets the name and the branch. The message contains a code that verifies the email and claims the account. The claim page will carry that code in the link once the frontend exists. Only an owner uses the public register, and that register asks for email verification and a Turnstile check.
+- Staff, managers, and couriers join by an email invite. The invite already sets the name and the branch. The message contains a code that verifies the email and claims the account. The claim page will carry that code in the link once the frontend exists. Only an owner uses the public register. That form shows the Turnstile widget before the account is created, then asks for the code from the verification email.
 - A parcel belongs to the branch that delivers it.
 
 **Move someone.** The owner can move staff and managers between branches. When the person being moved is the manager, the screen asks for the new manager of the branch they are leaving before the move is saved. A branch other than main cannot be left without a manager.
