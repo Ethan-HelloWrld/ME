@@ -8,6 +8,19 @@ source "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 STAMP="$(date +%s)"
 EMAIL="test.${STAMP}@deego.test"
 
+auth() {
+  local method="$1" url="$2" token="$3"
+  local tmp status=0
+  tmp="$(mktemp)"
+  HTTP_CODE="000"
+  HTTP_BODY=""
+  HTTP_CODE="$(curl -sS --max-time 10 -o "$tmp" -w '%{http_code}' -X "$method" "$url" \
+    -H "Authorization: Bearer $token")" || status=$?
+  HTTP_BODY="$(cat "$tmp" 2>/dev/null || true)"
+  rm -f "$tmp"
+  return "$status"
+}
+
 http POST "$USER_URL/auth/register" "{
   \"email\": \"$EMAIL\",
   \"password\": \"secret12\",
@@ -27,8 +40,9 @@ if [ -z "$BRANCH_ID" ] || [ "$BRANCH_ID" = "None" ] || [ -z "$TEAM_ID" ] || [ "$
   exit 1
 fi
 echo "PASS register organizationId=$ORG_ID branchId=$BRANCH_ID"
+ACCESS="$(printf '%s' "$HTTP_BODY" | json_get accessToken)"
 
-http GET "$USER_URL/auth/organizations/$ORG_ID/branches"
+auth GET "$USER_URL/auth/organizations/$ORG_ID/branches" "$ACCESS"
 if [ "$HTTP_CODE" != "200" ]; then
   echo "FAIL list branches HTTP $HTTP_CODE $HTTP_BODY"
   exit 1

@@ -378,6 +378,10 @@ public class AuthService {
         return token;
     }
 
+    public void revokeSessions(Long userId) {
+        revokeAll(userId);
+    }
+
     private void revokeAll(Long userId) {
         refreshTokenMapper.update(null, new LambdaUpdateWrapper<RefreshToken>()
                 .eq(RefreshToken::getUserId, userId)

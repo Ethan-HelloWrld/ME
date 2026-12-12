@@ -89,11 +89,11 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 **Confirm the last slice**
 
-- Rebuild user-service. Wait until health on 8081 is `UP`, then `bash DEE-Go/scripts/test-auth.sh`, `bash DEE-Go/scripts/test-invite.sh`, and `bash DEE-Go/scripts/test-verify.sh`.
+- Rebuild user-service. Wait until health on 8081 is `UP`, then `bash DEE-Go/scripts/test-auth.sh`, `bash DEE-Go/scripts/test-invite.sh`, `bash DEE-Go/scripts/test-verify.sh`, and `bash DEE-Go/scripts/test-accounts.sh`.
 
 **Close the processes above**
 
-- Branch rules on accounts, then on parcels. Email verification and Turnstile are written and still need this rebuild. Leave `TURNSTILE_SECRET` empty until the widget is on the register form.
+- Branch rules on parcels, routes, and couriers. Account reads and deactivating a staff or courier account are written and still need this rebuild. Leave `TURNSTILE_SECRET` empty until the widget is on the register form.
 
 **When the SES account is ready**
 
@@ -116,6 +116,21 @@ We will add to this list as we go. Order is not a promise of the next slice.
 ---
 
 ## Changelog
+
+### 2026-12-12 08:26 (UTC+8) — account reads follow the branch
+
+**Status:** The code is in the tree. Rebuild user-service before the suite checks accounts.
+
+**What it does**
+
+- `GET /auth/organizations/{id}/branches` now requires a login. The owner sees every branch. A manager sees their own branch. Staff, couriers, and another organization are refused.
+- `GET /auth/branches/{id}/accounts` lists the seated people on that branch. The owner can read every branch in the organization. A manager can read only their own. Pending invites stay on the invite list.
+- `POST /auth/accounts/{userId}/deactivate` turns off a staff or courier account, on any branch for the owner and on their own branch for a manager. The account stays on the team, the login stops, and the access token is revoked. The owner stays active. A manager stays active until a replacement is chosen. An open shift is left as it is.
+- This does not yet limit parcel, route, warehouse, or delay writes to the main branch.
+
+**Verified**
+
+- `mvn -pl user-service -am -DskipTests compile` succeeded. `bash -n` passed on `test-auth.sh`, `test-invite.sh`, and `test-accounts.sh`. The container is not rebuilt yet.
 
 ### 2026-12-12 08:16 (UTC+8) — public register asks for a verified email
 
@@ -820,12 +835,12 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-12 08:16 UTC+8)
+## Current snapshot (as of 2026-12-12 08:26 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | The suite passed 2026-12-10 through a delay ending on the van and the parcels. Invites, email verification, and Turnstile are compiled and still need a user-service rebuild. |
+| Runnable & tested live | The suite passed 2026-12-10 through a delay ending on the van and the parcels. Invites, email verification, Turnstile, and account branch rules are compiled and still need a user-service rebuild. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
@@ -860,7 +875,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. The delay ending passed. Next check is the user-service rebuild, then `test-auth.sh`, `test-invite.sh`, and `test-verify.sh`. After that: branch rules on accounts, then on parcels.
+The working list is **To-do** at the top of this file. The delay ending passed. Next check is the user-service rebuild, then `test-auth.sh`, `test-invite.sh`, `test-verify.sh`, and `test-accounts.sh`. After that: branch rules on parcels, routes, and couriers.
 
 ---
 

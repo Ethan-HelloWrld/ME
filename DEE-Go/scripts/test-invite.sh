@@ -165,7 +165,11 @@ sys.exit(0 if ok else 1)
   echo "FAIL manager invite body $HTTP_BODY"
   exit 1
 fi
-http GET "$USER_URL/auth/organizations/$ORG_ID/branches"
+auth GET "$USER_URL/auth/organizations/$ORG_ID/branches" "$OWNER_ACCESS"
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL branch list HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
 if ! printf '%s' "$HTTP_BODY" | python3 -c '
 import json, sys
 rows = json.load(sys.stdin)

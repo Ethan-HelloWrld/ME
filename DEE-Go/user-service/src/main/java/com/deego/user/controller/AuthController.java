@@ -1,5 +1,6 @@
 package com.deego.user.controller;
 
+import com.deego.user.dto.AccountResponse;
 import com.deego.user.dto.AuthResponse;
 import com.deego.user.dto.BranchResponse;
 import com.deego.user.dto.ClaimInviteRequest;
@@ -14,8 +15,8 @@ import com.deego.user.dto.ResendVerificationRequest;
 import com.deego.user.dto.ResetRequest;
 import com.deego.user.dto.VerifyEmailRequest;
 import com.deego.user.security.TurnstileCheck;
+import com.deego.user.service.AccountService;
 import com.deego.user.service.AuthService;
-import com.deego.user.service.BranchService;
 import com.deego.user.service.InviteDraft;
 import com.deego.user.service.InviteService;
 import jakarta.validation.Valid;
@@ -37,15 +38,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
-    private final BranchService branchService;
     private final InviteService inviteService;
+    private final AccountService accountService;
     private final TurnstileCheck turnstileCheck;
 
-    public AuthController(AuthService authService, BranchService branchService, InviteService inviteService,
+    public AuthController(AuthService authService, InviteService inviteService, AccountService accountService,
             TurnstileCheck turnstileCheck) {
         this.authService = authService;
-        this.branchService = branchService;
         this.inviteService = inviteService;
+        this.accountService = accountService;
         this.turnstileCheck = turnstileCheck;
     }
 
@@ -103,8 +104,24 @@ public class AuthController {
     }
 
     @GetMapping("/organizations/{organizationId}/branches")
-    public List<BranchResponse> branches(@PathVariable Long organizationId) {
-        return branchService.list(organizationId);
+    public List<BranchResponse> branches(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable Long organizationId) {
+        return accountService.listBranches(authorization, organizationId);
+    }
+
+    @GetMapping("/branches/{branchId}/accounts")
+    public List<AccountResponse> accounts(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable Long branchId) {
+        return accountService.list(authorization, branchId);
+    }
+
+    @PostMapping("/accounts/{userId}/deactivate")
+    public AccountResponse deactivate(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable Long userId) {
+        return accountService.deactivate(authorization, userId);
     }
 
     @PostMapping("/branches")

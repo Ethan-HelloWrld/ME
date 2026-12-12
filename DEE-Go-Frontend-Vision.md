@@ -98,6 +98,10 @@ An organization has branches. Each branch has one team.
 
 **Delete a branch.** The screen asks which outcome to apply to every account on that branch: deactivate them, or move them to other branches. The main branch is not deleted from this screen.
 
+**Who can see a branch.** The owner sees every branch in the organization. A manager sees their own branch. Staff and couriers do not open the branch list. The same split applies to the people on a branch: the owner can read every branch, and a manager can read only their own team.
+
+**Deactivate someone.** The owner can turn off a staff or courier account on any branch. A manager can turn off a staff or courier account on their own branch. The account stays on the team and cannot sign in. The owner is not turned off. A manager is not turned off here; moving that manager asks for a replacement first. An open shift is left as it is.
+
 ---
 
 ## 3. Look and feel (in everyday words)
