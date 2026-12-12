@@ -6,6 +6,7 @@ import com.deego.fleet_service.dto.CreateVehicleRequest;
 import com.deego.fleet_service.dto.DelayResponse;
 import com.deego.fleet_service.dto.LocationRequest;
 import com.deego.fleet_service.dto.LocationResponse;
+import com.deego.fleet_service.dto.RelocateCourierRequest;
 import com.deego.fleet_service.dto.ReportDelayRequest;
 import com.deego.fleet_service.dto.ShiftResponse;
 import com.deego.fleet_service.dto.StartShiftRequest;
@@ -39,6 +40,14 @@ public class FleetController {
             @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
             @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
         return fleetService.openCourier(request, organizationId, branchId, teamRole);
+    }
+
+    @PostMapping("/couriers/relocate")
+    public CourierResponse relocateCourier(
+            @Valid @RequestBody RelocateCourierRequest request,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
+        return fleetService.relocateCourier(
+                request.getUserId(), request.getOrganizationId(), request.getBranchId(), teamRole);
     }
 
     @GetMapping("/couriers")

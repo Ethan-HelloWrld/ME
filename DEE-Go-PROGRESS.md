@@ -90,11 +90,11 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 **Confirm the last slice**
 
-- Rebuild user-service, the gateway, shipment-service, routing-service, fleet-service, and warehouse-service. Wait until health is `UP`, then `bash DEE-Go/scripts/test-auth.sh`, `test-invite.sh`, `test-verify.sh`, `test-accounts.sh`, `test-gateway.sh`, `test-branch-scope.sh`, and `test-branch-work.sh`.
+- Rebuild user-service, the gateway, shipment-service, routing-service, fleet-service, and warehouse-service. Wait until health is `UP`, then `bash DEE-Go/scripts/test-auth.sh`, `test-invite.sh`, `test-verify.sh`, `test-accounts.sh`, `test-branch-people.sh`, `test-gateway.sh`, `test-branch-scope.sh`, and `test-branch-work.sh`.
 
 **Close the processes above**
 
-- Parcel, route, courier, warehouse, and delay branch rules are written and still need a rebuild. Leave `TURNSTILE_SECRET` empty until the widget is on the register form.
+- Branch rules, and moving or deleting a branch, are written and still need a rebuild. Leave `TURNSTILE_SECRET` empty until the widget is on the register form.
 
 **When the SES account is ready**
 
@@ -117,6 +117,20 @@ We will add to this list as we go. Order is not a promise of the next slice.
 ---
 
 ## Changelog
+
+### 2026-12-12 09:42 (UTC+8) — move an account, or delete a branch
+
+**Status:** The code is in the tree. Rebuild user-service, the gateway, and fleet-service before the suite checks it. Earlier branch stamps still need their rebuild too.
+
+**What it does**
+
+- The owner can move a staff member or a manager to another branch. Moving a manager requires an active staff member on the branch they are leaving, and that person becomes the manager. A manager who arrives on main, or on a branch that already has a manager, becomes staff. A courier is not moved one person at a time.
+- Deleting a branch asks for `DEACTIVATE` or `MOVE`. Deactivate turns every seated account off. Move names a destination for each of them, including couriers, and fleet is asked to store the courier's new branch. The main branch is not deleted. Pending invites for the deleted branch are cancelled. Sessions are revoked, so the next login carries the new branch.
+- The gateway refuses `POST /api/fleet/couriers/relocate`. User-service calls that path on the fleet port after the delete is saved.
+
+**Verified**
+
+- `mvn -pl user-service,fleet-service,api-gateway -am -DskipTests compile` succeeded. `bash -n` passed on `test-branch-people.sh`. The containers are not rebuilt yet. A seated manager is not in that script, because the claim code stays in the email.
 
 ### 2026-12-12 09:23 (UTC+8) — docks and delays carry a branch
 
@@ -866,12 +880,12 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-12 09:23 UTC+8)
+## Current snapshot (as of 2026-12-12 09:42 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | The suite passed 2026-12-10 through a delay ending on the van and the parcels. Invites, verification, account rules, and branch stamps on parcels, routes, couriers, docks, and delays are compiled and still need a rebuild. |
+| Runnable & tested live | The suite passed 2026-12-10 through a delay ending on the van and the parcels. Invites, verification, account rules, branch stamps, and moving or deleting a branch are compiled and still need a rebuild. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
@@ -906,7 +920,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. The delay ending passed. Next check is the rebuild, then `test-auth.sh`, `test-invite.sh`, `test-verify.sh`, `test-accounts.sh`, `test-gateway.sh`, `test-branch-scope.sh`, and `test-branch-work.sh`.
+The working list is **To-do** at the top of this file. The delay ending passed. Next check is the rebuild, then `test-auth.sh`, `test-invite.sh`, `test-verify.sh`, `test-accounts.sh`, `test-branch-people.sh`, `test-gateway.sh`, `test-branch-scope.sh`, and `test-branch-work.sh`.
 
 ---
 

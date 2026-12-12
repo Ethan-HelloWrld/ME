@@ -94,9 +94,9 @@ An organization has branches. Each branch has one team.
 - Staff, managers, and couriers join by an email invite. The invite already sets the name and the branch. The message contains a code that verifies the email and claims the account. The claim page will carry that code in the link once the frontend exists. Only an owner uses the public register. That form shows the Turnstile widget before the account is created, then asks for the code from the verification email.
 - A parcel belongs to the branch that delivers it.
 
-**Move someone.** The owner can move staff and managers between branches. When the person being moved is the manager, the screen asks for the new manager of the branch they are leaving before the move is saved. A branch other than main cannot be left without a manager.
+**Move someone.** The owner can move staff and managers between branches. Couriers are not moved one person at a time. When the person being moved is the manager, the screen asks for an active staff member on that same branch to become the new manager, and the move is saved only after that choice. A branch other than main cannot be left without a manager. A manager who arrives on main, or on a branch that already has a manager, becomes staff.
 
-**Delete a branch.** The screen asks which outcome to apply to every account on that branch: deactivate them, or move them to other branches. The main branch is not deleted from this screen.
+**Delete a branch.** The screen asks which outcome to apply to every seated account on that branch, including couriers: deactivate them, or move each one to another branch. Pending invites for that branch are cancelled. The main branch is not deleted from this screen. The branch they leave does not need a new manager, because that branch is removed.
 
 **Who can see a branch.** The owner sees every branch in the organization. A manager sees their own branch. Staff and couriers do not open the branch list. The same split applies to the people on a branch: the owner can read every branch, and a manager can read only their own team.
 

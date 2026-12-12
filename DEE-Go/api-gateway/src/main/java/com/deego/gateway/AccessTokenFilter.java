@@ -98,6 +98,9 @@ public class AccessTokenFilter implements GlobalFilter, Ordered {
     }
 
     private boolean allowed(HttpMethod method, String path, String role) {
+        if (HttpMethod.POST.equals(method) && "/api/fleet/couriers/relocate".equals(path)) {
+            return false;
+        }
         if (HttpMethod.POST.equals(method) && "/api/fleet/shifts".equals(path)) {
             return "COURIER".equals(role) || "MANAGER".equals(role);
         }

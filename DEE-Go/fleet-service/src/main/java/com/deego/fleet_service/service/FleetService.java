@@ -94,6 +94,24 @@ public class FleetService {
         return toCourier(courier);
     }
 
+    @Transactional
+    public CourierResponse relocateCourier(Long userId, Long organizationId, Long branchId, String teamRole) {
+        if (teamRole != null && !teamRole.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed for this branch");
+        }
+        Courier existing = courierMapper.selectOne(
+                new LambdaQueryWrapper<Courier>().eq(Courier::getUserId, userId));
+        if (existing == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown courier");
+        }
+        existing.setBranchId(branchId);
+        if (organizationId != null) {
+            existing.setOrganizationId(organizationId);
+        }
+        courierMapper.updateById(existing);
+        return toCourier(existing);
+    }
+
     public List<CourierResponse> list(Long requestedBranch, String teamRole, Long callerBranch, Long callerOrg) {
         Long branchId = BranchScope.readBranch(teamRole, callerBranch, requestedBranch);
         LambdaQueryWrapper<Courier> query = new LambdaQueryWrapper<Courier>()

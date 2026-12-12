@@ -6,6 +6,8 @@ import com.deego.user.dto.BranchResponse;
 import com.deego.user.dto.ClaimInviteRequest;
 import com.deego.user.dto.CreateBranchRequest;
 import com.deego.user.dto.CreateInviteRequest;
+import com.deego.user.dto.DeleteBranchRequest;
+import com.deego.user.dto.MoveAccountRequest;
 import com.deego.user.dto.ForgotRequest;
 import com.deego.user.dto.InviteResponse;
 import com.deego.user.dto.LoginRequest;
@@ -17,6 +19,7 @@ import com.deego.user.dto.VerifyEmailRequest;
 import com.deego.user.security.TurnstileCheck;
 import com.deego.user.service.AccountService;
 import com.deego.user.service.AuthService;
+import com.deego.user.service.CourierPlacement;
 import com.deego.user.service.InviteDraft;
 import com.deego.user.service.InviteService;
 import jakarta.validation.Valid;
@@ -122,6 +125,24 @@ public class AuthController {
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @PathVariable Long userId) {
         return accountService.deactivate(authorization, userId);
+    }
+
+    @PostMapping("/accounts/{userId}/move")
+    public AccountResponse move(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable Long userId,
+            @Valid @RequestBody MoveAccountRequest request) {
+        return accountService.move(authorization, userId, request);
+    }
+
+    @PostMapping("/branches/{branchId}/delete")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteBranch(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable Long branchId,
+            @Valid @RequestBody DeleteBranchRequest request) {
+        List<CourierPlacement> couriers = accountService.deleteBranch(authorization, branchId, request);
+        accountService.syncCourierBranches(couriers);
     }
 
     @PostMapping("/branches")
