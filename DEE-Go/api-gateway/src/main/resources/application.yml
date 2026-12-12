@@ -62,6 +62,10 @@ spring:
           uri: lb://shipment-service
           predicates:
             - Path=/partner/v1/**
+        - id: shipment-labels
+          uri: lb://shipment-service
+          predicates:
+            - Path=/labels/**
         - id: tracking-service
           uri: lb://tracking-service
           predicates:

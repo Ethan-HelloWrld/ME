@@ -97,7 +97,7 @@ public class AccessTokenFilter implements GlobalFilter, Ordered {
     }
 
     private boolean open(String path) {
-        if (path.startsWith("/partner/")) {
+        if (path.startsWith("/partner/") || path.startsWith("/labels/")) {
             return false;
         }
         return !path.startsWith("/api/")
