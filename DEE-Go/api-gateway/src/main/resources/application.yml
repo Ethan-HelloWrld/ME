@@ -58,6 +58,10 @@ spring:
             - Path=/api/shipments/**
           filters:
             - StripPrefix=1
+        - id: partner-shipments
+          uri: lb://shipment-service
+          predicates:
+            - Path=/partner/v1/**
         - id: tracking-service
           uri: lb://tracking-service
           predicates:

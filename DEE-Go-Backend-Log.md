@@ -419,12 +419,22 @@ Through the gateway, put `/api` in front of the path. Chat's "late today" uses t
 
 ---
 
+## Partner API
+
+**What it does.** A logged-in caller books, reads, and reschedules parcels for their own organization. The organization comes from the login. A supplied organization id is ignored. The label call returns the path already stored on the parcel. A delivered, failed, or cancelled parcel cannot be rescheduled. Another organization's parcel is refused. The reply has no courier location. These calls do not post a webhook.
+
+**Requirements.** A bearer token. A caller with no organization is refused. Plan limits are not checked.
+
+**How to use it.** Through the gateway, `POST /partner/v1/shipments` takes the same parcel fields as a booking. `GET /partner/v1/shipments/{trackingNo}` reads that parcel. `GET /partner/v1/shipments/{trackingNo}/label` returns `trackingNo` and `labelUrl`. `POST /partner/v1/shipments/{trackingNo}/reschedule` sends `promisedEnd`, and may send `promisedStart`. The start must not fall after the end.
+
+---
+
 ## Not built yet
 
 - Turning a deactivated account back on is not built.
 - Public register is not limited to owners. Login is not blocked on an unverified email.
 - Plan limits are written and not enforced. There is no payment step.
-- Nacos is written. Its tables go in the existing MySQL, and a normal compose up does not start it. On the 3.8GB Docker VM it is OOM-killed after it starts, so the gateway and scans cannot use the registry until that VM has more memory. The activity log and the other fixed calls stay on one address. The other services are one copy.
-- `/partner/v1`, label PDF bytes, road geometry, a model inside chat, RocketMQ, and the frontend are not built.
+- Nacos is up for the check on 2026-12-12. Its tables are in the existing MySQL. A normal compose up does not start it. The gateway asks the registry, and a scan can land on either shipment copy. The activity log and the other fixed calls stay on one address. The other services are one copy.
+- Label PDF bytes, road geometry, a model inside chat, RocketMQ, and the frontend are not built. The partner label call returns the stored path.
 - `POST /analytics/days` still stores the numbers the caller sends. The derived read is separate.
 - Direct calls to ports 8082–8090 do not check the token. The gateway does.

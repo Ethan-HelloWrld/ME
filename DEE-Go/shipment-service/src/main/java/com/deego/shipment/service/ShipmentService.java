@@ -192,6 +192,31 @@ public class ShipmentService {
     }
 
     @Transactional
+    public ShipmentResponse reschedule(String trackingNo, LocalDateTime promisedStart, LocalDateTime promisedEnd,
+            Long callerOrganizationId, String teamRole, Long callerBranch) {
+        if (promisedEnd == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A promised end is required");
+        }
+        Shipment shipment = require(trackingNo);
+        assertSameOrganization(callerOrganizationId, shipment);
+        BranchScope.checkWrite(teamRole, callerBranch, shipment.getBranchId());
+        if (CLOSED.contains(shipment.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Shipment is closed");
+        }
+        LocalDateTime start = promisedStart != null ? promisedStart : shipment.getPromisedStart();
+        if (start != null && start.isAfter(promisedEnd)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The promised window is invalid");
+        }
+        shipment.setPromisedStart(start);
+        shipment.setPromisedEnd(promisedEnd);
+        shipment.setCurrentEta(promisedEnd);
+        shipment.setStatus("RESCHEDULED");
+        shipment.setUpdatedAt(LocalDateTime.now());
+        shipmentMapper.updateById(shipment);
+        return toResponse(shipment);
+    }
+
+    @Transactional
     public ShipmentResponse release(String trackingNo, Long callerOrganizationId, String teamRole, Long callerBranch) {
         Shipment shipment = require(trackingNo);
         assertSameOrganization(callerOrganizationId, shipment);

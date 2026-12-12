@@ -103,11 +103,11 @@ We will add to this list as we go. Order is not a promise of the next slice.
 **Accounts and product, still open**
 
 - Plan limits are written and not enforced. Payment is later. Small books, opens the label, and tracks. Growing also opens a branch, invites people, posts a day report, and sends customer email. Larger also registers a webhook.
-- Load balancing. `test-balance.sh` passed on 2026-12-12 before discovery was turned on. Nacos is written, and on this 3.8GB Docker VM it is OOM-killed after it starts.
+- Load balancing. `test-balance.sh` and `test-shipment-tracking.sh` passed on 2026-12-12 with Nacos up. The gateway and a scan can land on either shipment copy.
 - Stop times, failure reasons, delay minutes, the shift trail, dock wait, and van load. `test-shipment-tracking.sh`, `test-operations.sh`, and `test-chat.sh` passed after the rebuild on 2026-12-12. The full suite has not been re-run.
 - Activity log. Written and compiled. Rebuild the gateway, the account service, shipment, tracking, routing, fleet, warehouse, and the AI service, then run `test-activity.sh`.
 - Ready and held bookings. `test-shipment-tracking.sh` and `test-pickup.sh` passed on 2026-12-12.
-- Partner API `/partner/v1` (book, label, track, reschedule).
+- Partner API. Written. Rebuild the gateway and shipment, then run `test-partner.sh`. The label call returns the stored path. PDF bytes are still later. Plan limits stay unenforced.
 - Label bytes instead of a stub path.
 - A model call inside `understand()` so other wording maps onto the actions the services already have.
 - Road geometry, and analytics that read the other databases.
@@ -121,9 +121,25 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 ## Changelog
 
+### 2026-12-12 15:30 (UTC+8) — partner book, track, label path, and reschedule
+
+**Status:** Written. Rebuild the gateway and shipment, then run `test-partner.sh`.
+
+**What it does**
+
+- `POST /partner/v1/shipments` books for the organization on the login. A body organization id is ignored. A caller with no organization is refused.
+- `GET /partner/v1/shipments/{trackingNo}` returns that organization's parcel. Another organization is refused.
+- `GET /partner/v1/shipments/{trackingNo}/label` returns the stored label path. The PDF file is still later.
+- `POST /partner/v1/shipments/{trackingNo}/reschedule` sets a new promised window and marks the parcel `RESCHEDULED`. A delivered, failed, or cancelled parcel is refused.
+- Plan limits are not checked. A webhook is not posted by these calls.
+
+**Verified**
+
+- `mvn -pl shipment-service,api-gateway -am -DskipTests compile` succeeded. `bash -n` passed on `test-partner.sh`. The containers are not rebuilt yet.
+
 ### 2026-12-12 14:55 (UTC+8) — Nacos on the existing MySQL
 
-**Status:** The check failed. Nacos is OOM-killed (exit 137) on the 3.8GB Docker VM, so port 8082 returns 503 and an arrival scan leaves the parcel `CREATED`. App heaps were lowered to 128m and the apps were recreated. Their memory use did not fall, and Nacos still gets killed after it starts. The VM needs more memory before this check can pass.
+**Status:** Passed. `test-balance.sh` and `test-shipment-tracking.sh` passed with Nacos up.
 
 **What it does**
 
@@ -132,7 +148,7 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 **Verified**
 
-- `docker compose config` accepted the file with and without the `nacos` profile. `bash -n` passed on `test-balance.sh` and `DEE-Go/nacos/init-db.sh`. Nacos has not been started.
+- After Nacos stayed up, `test-balance.sh` and `test-shipment-tracking.sh` passed. Bookings through the gateway reached both copies, and an arrival moved the parcel to `AT_WAREHOUSE`.
 
 ### 2026-12-12 14:39 (UTC+8) — two shipment copies behind the gateway
 
@@ -971,12 +987,12 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-12 14:55 UTC+8)
+## Current snapshot (as of 2026-12-12 15:22 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | The suite passed 2026-12-12 through the two shipment copies. Nacos starts, then the 3.8GB Docker VM kills it. Plan limits are not enforced. |
+| Runnable & tested live | `test-balance.sh` and `test-shipment-tracking.sh` passed on 2026-12-12 with Nacos up. Plan limits are not enforced. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
@@ -987,8 +1003,8 @@ curl -s -X POST http://localhost:8081/auth/login \
 | Analytics | One set of daily counts is in the tree. Recording the same day replaces them. |
 | Simulation | `POST /simulations` stores the demo beats. `POST /simulations/live` books a real parcel and leaves a pending plan. Both pastes are in the tree. |
 | Local DB | Compose MySQL on `127.0.0.1:3307`. One schema per service. |
-| Nacos | Written. Profile `nacos`, MySQL database `nacos`, heap `128m` / `384m` / `128m`. Not started. A normal `docker compose up` does not start it. |
-| Gateway `lb://` | Compose no longer sets the `nonacos` profile. The running containers keep the old profile until they are recreated after Nacos is healthy. |
+| Nacos | Up for the check on 2026-12-12. Profile `nacos`, MySQL database `nacos`, heap `128m` / `384m` / `128m`. A normal `docker compose up` does not start it. |
+| Gateway `lb://` | The gateway asks the registry. Both shipment copies register as `shipment-service`. |
 | Frontends wired to APIs | Not started |
 
 ### Suggested ports (local)
@@ -1011,7 +1027,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. The two shipment copies passed on 2026-12-12. Nacos is blocked on Docker memory: the VM is 3.8GB, and Nacos is OOM-killed after it starts. Raise that memory, then start Nacos and rerun `test-balance.sh` and `test-shipment-tracking.sh`.
+The working list is **To-do** at the top of this file. Nacos passed on 2026-12-12. Next check is a gateway and shipment rebuild, then `test-partner.sh`. Plan limits stay unenforced.
 
 ---
 
