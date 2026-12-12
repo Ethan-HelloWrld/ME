@@ -1,5 +1,5 @@
-# DEE-Go Nacos — run from ~/Desktop/ME:
-#   docker compose -f docker-compose.nacos.yml up -d
+# Unused. Start Nacos from docker-compose.yml with the nacos profile.
+# This file uses a larger heap and publishes the registry on every interface.
 
 services:
   nacos:

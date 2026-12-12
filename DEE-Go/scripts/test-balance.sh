@@ -1,6 +1,7 @@
 #!/bin/bash
 # The gateway spreads shipment bookings across both copies.
-# Port 8082 stays on the first copy. Usage: bash DEE-Go/scripts/test-balance.sh
+# Port 8082 stays on the first copy. Nacos must already list both copies.
+# Usage: bash DEE-Go/scripts/test-balance.sh
 
 set -euo pipefail
 source "$(cd "$(dirname "$0")" && pwd)/lib.sh"
@@ -22,6 +23,55 @@ if [ "$code" != "200" ] || [ "$direct" != "shipment-1" ]; then
   exit 1
 fi
 echo "PASS port 8082 is the first shipment copy"
+
+NACOS_URL="${NACOS_URL:-http://127.0.0.1:8848}"
+if ! curl -fsS --max-time 5 "$NACOS_URL/nacos/v1/console/health/readiness" >/dev/null; then
+  echo "FAIL Nacos is not ready at $NACOS_URL"
+  exit 1
+fi
+echo "PASS Nacos is ready"
+
+hosts=0
+n=0
+while [ "$n" -lt 12 ]; do
+  n=$((n + 1))
+  list="$(curl -fsS --max-time 5 "$NACOS_URL/nacos/v1/ns/instance/list?serviceName=shipment-service" || true)"
+  hosts="$(printf '%s' "$list" | python3 -c 'import json,sys
+try:
+    print(len(json.load(sys.stdin).get("hosts") or []))
+except Exception:
+    print(0)')"
+  if [ "$hosts" = "2" ]; then
+    break
+  fi
+  sleep 5
+done
+if [ "$hosts" != "2" ]; then
+  echo "FAIL registry lists $hosts shipment copies, expected 2"
+  exit 1
+fi
+echo "PASS the registry lists both shipment copies"
+
+users=0
+n=0
+while [ "$n" -lt 12 ]; do
+  n=$((n + 1))
+  list="$(curl -fsS --max-time 5 "$NACOS_URL/nacos/v1/ns/instance/list?serviceName=user-service" || true)"
+  users="$(printf '%s' "$list" | python3 -c 'import json,sys
+try:
+    print(len(json.load(sys.stdin).get("hosts") or []))
+except Exception:
+    print(0)')"
+  if [ "$users" -ge 1 ]; then
+    break
+  fi
+  sleep 5
+done
+if [ "$users" -lt 1 ]; then
+  echo "FAIL registry has no user-service"
+  exit 1
+fi
+echo "PASS the registry lists user-service"
 
 http POST "$GATEWAY_URL/api/auth/register" "{
   \"email\": \"$EMAIL\",

@@ -103,7 +103,7 @@ We will add to this list as we go. Order is not a promise of the next slice.
 **Accounts and product, still open**
 
 - Plan limits are written and not enforced. Payment is later. Small books, opens the label, and tracks. Growing also opens a branch, invites people, posts a day report, and sends customer email. Larger also registers a webhook.
-- Load balancing. Shipment is two copies on the gateway list. Written and still needs a rebuild. Port 8082 and service-to-service calls stay on the first copy. Nacos stays off until that check passes.
+- Load balancing. `test-balance.sh` passed on 2026-12-12 before discovery was turned on. Nacos is written, and on this 3.8GB Docker VM it is OOM-killed after it starts.
 - Stop times, failure reasons, delay minutes, the shift trail, dock wait, and van load. `test-shipment-tracking.sh`, `test-operations.sh`, and `test-chat.sh` passed after the rebuild on 2026-12-12. The full suite has not been re-run.
 - Activity log. Written and compiled. Rebuild the gateway, the account service, shipment, tracking, routing, fleet, warehouse, and the AI service, then run `test-activity.sh`.
 - Ready and held bookings. `test-shipment-tracking.sh` and `test-pickup.sh` passed on 2026-12-12.
@@ -121,9 +121,22 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 ## Changelog
 
+### 2026-12-12 14:55 (UTC+8) — Nacos on the existing MySQL
+
+**Status:** The check failed. Nacos is OOM-killed (exit 137) on the 3.8GB Docker VM, so port 8082 returns 503 and an arrival scan leaves the parcel `CREATED`. App heaps were lowered to 128m and the apps were recreated. Their memory use did not fall, and Nacos still gets killed after it starts. The VM needs more memory before this check can pass.
+
+**What it does**
+
+- Nacos stays on the `nacos` profile, so a normal `docker compose up` does not start it. Its tables are loaded into the existing MySQL before the process starts. The heap stays `128m` / `384m` / `128m`. Ports `8848` and `9848` are on `127.0.0.1` only. The apps do not wait for it.
+- Compose turns discovery on. The gateway asks the registry. Both shipment copies register as `shipment-service`. A scan can land on either copy. The activity log and the other fixed calls stay on one address.
+
+**Verified**
+
+- `docker compose config` accepted the file with and without the `nacos` profile. `bash -n` passed on `test-balance.sh` and `DEE-Go/nacos/init-db.sh`. Nacos has not been started.
+
 ### 2026-12-12 14:39 (UTC+8) — two shipment copies behind the gateway
 
-**Status:** The code is in the tree. Rebuild the shipment image and the gateway, then start `shipment-service-2`, before the check.
+**Status:** Rebuilt. `test-balance.sh` passed.
 
 **What it does**
 
@@ -132,7 +145,7 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 **Verified**
 
-- `mvn -pl shipment-service,api-gateway -am -DskipTests compile` succeeded. `docker compose config` accepted the file. `bash -n` passed on `test-balance.sh`. The containers are not rebuilt yet.
+- After the rebuild, `test-balance.sh` passed. Bookings through the gateway reached both `shipment-1` and `shipment-2`.
 
 ### 2026-12-12 14:24 (UTC+8) — a booking is ready or held
 
@@ -958,12 +971,12 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-12 14:39 UTC+8)
+## Current snapshot (as of 2026-12-12 14:55 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | The suite passed 2026-12-12 through ready and held bookings. Two shipment copies are compiled and still need a rebuild. Nacos is off. Plan limits are not enforced. |
+| Runnable & tested live | The suite passed 2026-12-12 through the two shipment copies. Nacos starts, then the 3.8GB Docker VM kills it. Plan limits are not enforced. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
@@ -974,8 +987,8 @@ curl -s -X POST http://localhost:8081/auth/login \
 | Analytics | One set of daily counts is in the tree. Recording the same day replaces them. |
 | Simulation | `POST /simulations` stores the demo beats. `POST /simulations/live` books a real parcel and leaves a pending plan. Both pastes are in the tree. |
 | Local DB | Compose MySQL on `127.0.0.1:3307`. One schema per service. |
-| Nacos | Off for a normal `docker compose up` (profile `nacos`). `fail-fast` is false. |
-| Gateway `lb://` | Not used while discovery is off. Tests call each service port directly. |
+| Nacos | Written. Profile `nacos`, MySQL database `nacos`, heap `128m` / `384m` / `128m`. Not started. A normal `docker compose up` does not start it. |
+| Gateway `lb://` | Compose no longer sets the `nonacos` profile. The running containers keep the old profile until they are recreated after Nacos is healthy. |
 | Frontends wired to APIs | Not started |
 
 ### Suggested ports (local)
@@ -998,7 +1011,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. Ready and held bookings passed on 2026-12-12. Next check is the shipment and gateway rebuild, then `test-balance.sh`. Nacos stays off until that passes.
+The working list is **To-do** at the top of this file. The two shipment copies passed on 2026-12-12. Nacos is blocked on Docker memory: the VM is 3.8GB, and Nacos is OOM-killed after it starts. Raise that memory, then start Nacos and rerun `test-balance.sh` and `test-shipment-tracking.sh`.
 
 ---
 

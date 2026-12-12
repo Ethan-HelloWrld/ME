@@ -158,7 +158,7 @@ Bulk create, the partner API, and rate limits are not part of this table. They a
 | `PATCH /shipments/{trackingNo}/status` | `status` | Updated row |
 | `POST /shipments/{trackingNo}/cancel` | — | Status `CANCELLED` |
 
-**How to use it.** Book the parcel through the gateway. Leave `pickup` off, or send `READY`, when a courier may take it. Send `HELD` and a reason when they may not. The branch stored is the caller's branch, so an owner books on main. Naming another branch is 403. Keep `trackingNo`, and show `labelUrl` as a placeholder. The courier's list is `GET /shipments?pickup=READY`. `POST /shipments/{trackingNo}/release` puts a held parcel on that list. An arrival or a sort does not. Prefer scans to move the status, because a scan also writes history and an in-app message. Use cancel when the parcel is on a branch the caller may change. A scan from tracking does not send a team role, so it can still move the status. A pickup scan on a held parcel is refused. Through the gateway, shipment has two copies. The response header `X-Deego-Instance` is `shipment-1` or `shipment-2`. Port 8082 is only `shipment-1`.
+**How to use it.** Book the parcel through the gateway. Leave `pickup` off, or send `READY`, when a courier may take it. Send `HELD` and a reason when they may not. The branch stored is the caller's branch, so an owner books on main. Naming another branch is 403. Keep `trackingNo`, and show `labelUrl` as a placeholder. The courier's list is `GET /shipments?pickup=READY`. `POST /shipments/{trackingNo}/release` puts a held parcel on that list. An arrival or a sort does not. Prefer scans to move the status, because a scan also writes history and an in-app message. Use cancel when the parcel is on a branch the caller may change. A scan from tracking does not send a team role, so it can still move the status. A pickup scan on a held parcel is refused. Through the gateway, shipment has two copies. Once Nacos is healthy, the gateway asks the registry for them. The response header `X-Deego-Instance` is `shipment-1` or `shipment-2`. Port 8082 is only `shipment-1`. A scan can land on either copy.
 
 ---
 
@@ -424,7 +424,7 @@ Through the gateway, put `/api` in front of the path. Chat's "late today" uses t
 - Turning a deactivated account back on is not built.
 - Public register is not limited to owners. Login is not blocked on an unverified email.
 - Plan limits are written and not enforced. There is no payment step.
-- Nacos is off. Calls between services still use one address. Only shipment is listed twice on the gateway, and that still needs a rebuild before it is checked. The other services are one copy.
+- Nacos is written. Its tables go in the existing MySQL, and a normal compose up does not start it. On the 3.8GB Docker VM it is OOM-killed after it starts, so the gateway and scans cannot use the registry until that VM has more memory. The activity log and the other fixed calls stay on one address. The other services are one copy.
 - `/partner/v1`, label PDF bytes, road geometry, a model inside chat, RocketMQ, and the frontend are not built.
 - `POST /analytics/days` still stores the numbers the caller sends. The derived read is separate.
 - Direct calls to ports 8082–8090 do not check the token. The gateway does.
