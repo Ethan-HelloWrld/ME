@@ -17,6 +17,8 @@ public class Shipment {
     private Long customerUserId;
     private String externalOrderNo;
     private String status;
+    private String pickup;
+    private String holdReason;
     private String senderName;
     private String senderPhone;
     private String senderAddress;
@@ -90,6 +92,22 @@ public class Shipment {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public String getPickup() {
+        return pickup;
+    }
+
+    public void setPickup(String pickup) {
+        this.pickup = pickup;
+    }
+
+    public String getHoldReason() {
+        return holdReason;
+    }
+
+    public void setHoldReason(String holdReason) {
+        this.holdReason = holdReason;
     }
 
     public String getSenderName() {

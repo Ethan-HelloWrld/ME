@@ -34,6 +34,8 @@ public class CreateShipmentRequest {
     private String notes;
     private LocalDateTime promisedStart;
     private LocalDateTime promisedEnd;
+    private String pickup;
+    private String holdReason;
 
     public Long getOrganizationId() {
         return organizationId;
@@ -169,5 +171,21 @@ public class CreateShipmentRequest {
 
     public void setPromisedEnd(LocalDateTime promisedEnd) {
         this.promisedEnd = promisedEnd;
+    }
+
+    public String getPickup() {
+        return pickup;
+    }
+
+    public void setPickup(String pickup) {
+        this.pickup = pickup;
+    }
+
+    public String getHoldReason() {
+        return holdReason;
+    }
+
+    public void setHoldReason(String holdReason) {
+        this.holdReason = holdReason;
     }
 }

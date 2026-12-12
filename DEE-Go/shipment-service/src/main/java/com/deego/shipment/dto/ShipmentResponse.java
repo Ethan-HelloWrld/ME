@@ -12,6 +12,8 @@ public class ShipmentResponse {
     private Long customerUserId;
     private String externalOrderNo;
     private String status;
+    private String pickup;
+    private String holdReason;
     private String senderName;
     private String senderPhone;
     private String senderAddress;
@@ -193,5 +195,21 @@ public class ShipmentResponse {
 
     public void setDeliveredAt(LocalDateTime deliveredAt) {
         this.deliveredAt = deliveredAt;
+    }
+
+    public String getPickup() {
+        return pickup;
+    }
+
+    public void setPickup(String pickup) {
+        this.pickup = pickup;
+    }
+
+    public String getHoldReason() {
+        return holdReason;
+    }
+
+    public void setHoldReason(String holdReason) {
+        this.holdReason = holdReason;
     }
 }

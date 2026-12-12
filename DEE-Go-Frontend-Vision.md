@@ -37,7 +37,7 @@ They should be able to:
 - see status, timeline, and ETA,
 - receive delay mail when the branch sends it.
 
-Booking, labels, and rescheduling are done by the branch that delivers the parcel. Depending on the **organization’s plan**, the owner’s console shows more or less power:
+Booking, labels, and rescheduling are done by the branch that delivers the parcel. The booking screen asks whether the parcel is Ready or Held, with Ready already selected. Held asks for a short reason. That parcel stays off the courier's list until someone on the branch releases it. Arriving or sorting it at the dock does not release it. Depending on the **organization’s plan**, the owner’s console shows more or less power:
 
 | Plan | What the owner’s console should feel like |
 |---|---|
@@ -58,7 +58,7 @@ This is for drivers on the road. It should feel fast and thumb-friendly.
 They need:
 
 - log in and start a shift,
-- see today’s stop list in the right order,
+- see the parcels that are ready to pick up, then today’s stop list in the right order,
 - scan barcodes at pickup and delivery,
 - mark a stop done or failed,
 - report a delay with one clear action (breakdown, traffic, and so on).

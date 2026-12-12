@@ -64,6 +64,7 @@ public class TrackingService {
         String failureReason = cleanFailureReason(type, req.getFailureReason());
         String mediaRef = cleanMediaRef(req.getMediaRef());
         rejectIfClosed(req.getTrackingNo().trim());
+        rejectIfHeld(req.getTrackingNo().trim(), type);
 
         TrackingEvent event = new TrackingEvent();
         event.setTrackingNo(req.getTrackingNo().trim());
@@ -145,6 +146,25 @@ public class TrackingService {
             routingClient.markActual(body);
         } catch (Exception ex) {
             log.warn("Could not stamp the stop for {}: {}", event.getTrackingNo(), ex.toString());
+        }
+    }
+
+    private void rejectIfHeld(String trackingNo, String type) {
+        if (!"PICKED_UP".equals(type) && !"OUT_FOR_DELIVERY".equals(type)) {
+            return;
+        }
+        try {
+            Map<String, Object> shipment = shipmentClient.get(trackingNo);
+            Object pickup = shipment.get("pickup");
+            if (pickup != null && "HELD".equals(pickup.toString())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "This parcel is held");
+            }
+        } catch (ResponseStatusException ex) {
+            throw ex;
+        } catch (FeignException.NotFound ex) {
+            log.warn("No shipment {} yet, recording the pickup anyway", trackingNo);
+        } catch (Exception ex) {
+            log.warn("Could not read shipment {}: {}", trackingNo, ex.toString());
         }
     }
 

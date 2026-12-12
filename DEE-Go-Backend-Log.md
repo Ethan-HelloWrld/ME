@@ -146,18 +146,19 @@ Bulk create, the partner API, and rate limits are not part of this table. They a
 
 **What it does.** Books a shipment, returns a tracking number, and keeps a status. The label URL is a stub path, not PDF bytes. `organizationId` is the shipper organization. `branchId` is the delivering branch. Older rows, and a direct call that omits the branch, leave `branchId` empty.
 
-**Requirements.** Sender name and address, and recipient name, phone, and address, are required. Through the gateway, `organizationId` in the body is replaced by the organization on the token when that header is present. Status values are `CREATED`, `AT_WAREHOUSE`, `SORTED`, `OUT_FOR_DELIVERY`, `DELIVERED`, `FAILED`, `RESCHEDULED`, `DELAYED`, and `CANCELLED`. A new shipment starts at `CREATED`. `DELIVERED`, `FAILED`, and `CANCELLED` are closed. Repeating the same closed status returns the row. A different status on a closed shipment is 409. When the gateway sends an organization id, a status change or cancel for another organization's parcel is 403. A direct call with no organization header does not check the organization. Tracking numbers look like `DG20261212-4821`.
+**Requirements.** Sender name and address, and recipient name, phone, and address, are required. Through the gateway, `organizationId` in the body is replaced by the organization on the token when that header is present. Status values are `CREATED`, `AT_WAREHOUSE`, `SORTED`, `OUT_FOR_DELIVERY`, `DELIVERED`, `FAILED`, `RESCHEDULED`, `DELAYED`, and `CANCELLED`. A new shipment starts at `CREATED`. `pickup` is `READY` or `HELD`. Omitting it stores `READY`. `HELD` requires `holdReason`, at most 64 characters. A held parcel stays off `GET /shipments?pickup=READY`. Releasing it sets `pickup` back to `READY` and clears the reason. The status does not change. A closed parcel cannot be released. `DELIVERED`, `FAILED`, and `CANCELLED` are closed. Repeating the same closed status returns the row. A different status on a closed shipment is 409. Setting a held parcel to `OUT_FOR_DELIVERY` is 409. When the gateway sends an organization id, a status change, release, or cancel for another organization's parcel is 403. A direct call with no organization header does not check the organization. Tracking numbers look like `DG20261212-4821`. Older rows are `READY`.
 
 | Call | Body | Result |
 |---|---|---|
-| `POST /shipments` | `organizationId`, `senderName`, `senderAddress`, `recipientName`, `recipientPhone`, `recipientAddress`. Optional: `branchId`, `customerUserId`, `externalOrderNo`, phones, coordinates, `warehouseId` (defaults to 1), `weightKg`, `notes`, `promisedStart`, `promisedEnd` | The shipment, including `trackingNo`, `branchId`, and `labelUrl` |
-| `GET /shipments?branchId=` | — | Shipments on that branch. Through the gateway the owner may name any branch in the organization. A manager, staff member, or courier sees their own. Omit `branchId` to list the caller's branch. |
+| `POST /shipments` | `organizationId`, `senderName`, `senderAddress`, `recipientName`, `recipientPhone`, `recipientAddress`. Optional: `pickup` (`READY` or `HELD`), `holdReason`, `branchId`, `customerUserId`, `externalOrderNo`, phones, coordinates, `warehouseId` (defaults to 1), `weightKg`, `notes`, `promisedStart`, `promisedEnd` | The shipment, including `trackingNo`, `pickup`, `branchId`, and `labelUrl` |
+| `GET /shipments?branchId=` | Optional `pickup=READY` or `pickup=HELD` | Shipments on that branch. `pickup=READY` is the courier's list. Through the gateway the owner may name any branch in the organization. A manager, staff member, or courier sees their own. Omit `branchId` to list the caller's branch. |
+| `POST /shipments/{trackingNo}/release` | — | `pickup` becomes `READY` and `holdReason` is cleared. Status stays as it was. |
 | `GET /shipments/{trackingNo}` | — | The shipment, or 404. Another organization is 403. The owner may read any branch. |
 | `GET /shipments/{trackingNo}/label` | — | The same shipment row. The URL is `/labels/{trackingNo}.pdf` and no file is stored. |
 | `PATCH /shipments/{trackingNo}/status` | `status` | Updated row |
 | `POST /shipments/{trackingNo}/cancel` | — | Status `CANCELLED` |
 
-**How to use it.** Book the parcel through the gateway. The branch stored is the caller's branch, so an owner books on main. Naming another branch is 403. Keep `trackingNo`, and show `labelUrl` as a placeholder. Prefer scans to move the status, because a scan also writes history and an in-app message. Use cancel when the parcel is on a branch the caller may change. A scan from tracking does not send a team role, so it can still move the status.
+**How to use it.** Book the parcel through the gateway. Leave `pickup` off, or send `READY`, when a courier may take it. Send `HELD` and a reason when they may not. The branch stored is the caller's branch, so an owner books on main. Naming another branch is 403. Keep `trackingNo`, and show `labelUrl` as a placeholder. The courier's list is `GET /shipments?pickup=READY`. `POST /shipments/{trackingNo}/release` puts a held parcel on that list. An arrival or a sort does not. Prefer scans to move the status, because a scan also writes history and an in-app message. Use cancel when the parcel is on a branch the caller may change. A scan from tracking does not send a team role, so it can still move the status. A pickup scan on a held parcel is refused.
 
 ---
 
@@ -178,7 +179,7 @@ Bulk create, the partner API, and rate limits are not part of this table. They a
 | `DELAYED` | `DELAYED` |
 | `RESCHEDULED` | `RESCHEDULED` |
 
-A scan on a shipment that is `DELIVERED`, `FAILED`, or `CANCELLED` is 409 and is not stored. If the shipment does not exist yet, the scan is still stored. Optional fields: `occurredAt`, `actorType` (`CUSTOMER`, `COURIER`, `WAREHOUSE`, `SYSTEM`, `SIM`), `actorId`, `lat`, `lng`, `failureReason`, `mediaRef`, `payloadJson`. `FAILED` is terminal. A later reschedule is rejected.
+A scan on a shipment that is `DELIVERED`, `FAILED`, or `CANCELLED` is 409 and is not stored. `PICKED_UP` or `OUT_FOR_DELIVERY` on a held parcel is 409 and is not stored. An arrival or a sort on a held parcel is still stored. If the shipment does not exist yet, the scan is still stored. Optional fields: `occurredAt`, `actorType` (`CUSTOMER`, `COURIER`, `WAREHOUSE`, `SYSTEM`, `SIM`), `actorId`, `lat`, `lng`, `failureReason`, `mediaRef`, `payloadJson`. `FAILED` is terminal. A later reschedule is rejected.
 
 | Call | Body | Result |
 |---|---|---|
@@ -383,7 +384,7 @@ Through the gateway, put `/api` in front of each path, and `/api/ai` in front of
 
 ## Activity
 
-**What it does.** Stores one line each time a person signs in, signs out, changes a password, opens a branch, invites someone, claims an invite, deactivates an account, moves an account, deletes a branch, books or cancels a parcel, changes a parcel status themselves, scans a parcel, opens a dock, arrives or sorts a parcel, creates a route, applies a proposal, reports or clears a delay, or drafts, approves, rejects, revises, or applies a plan. A follow-up one service makes after that action, such as a scan updating the parcel status, is not a second line. GPS points stay on the shift trail.
+**What it does.** Stores one line each time a person signs in, signs out, changes a password, opens a branch, invites someone, claims an invite, deactivates an account, moves an account, deletes a branch, books, releases, or cancels a parcel, changes a parcel status themselves, scans a parcel, opens a dock, arrives or sorts a parcel, creates a route, applies a proposal, reports or clears a delay, or drafts, approves, rejects, revises, or applies a plan. A follow-up one service makes after that action, such as a scan updating the parcel status, is not a second line. GPS points stay on the shift trail.
 
 **Requirements.** The gateway adds `X-Deego-User-Id` from the token and removes any copy the client sent. A direct call with no user id stores the line with an empty actor. The line keeps the time, organization, branch, user id, team role, action, target, and a short detail. It does not keep a password, an invite code, or a reset code. A move writes one line on the branch the person left and one on the branch they joined. If the log call fails, the original action still stands.
 

@@ -106,6 +106,7 @@ We will add to this list as we go. Order is not a promise of the next slice.
 - Load balancing. One container per service today. The gateway uses a fixed address, and each service calls the others at one URL. A normal startup leaves Nacos off. Spreading calls across more than one copy of a service is not built.
 - Stop times, failure reasons, delay minutes, the shift trail, dock wait, and van load. `test-shipment-tracking.sh`, `test-operations.sh`, and `test-chat.sh` passed after the rebuild on 2026-12-12. The full suite has not been re-run.
 - Activity log. Written and compiled. Rebuild the gateway, the account service, shipment, tracking, routing, fleet, warehouse, and the AI service, then run `test-activity.sh`.
+- Ready and held bookings. Written and compiled. Rebuild shipment and tracking, then run `test-pickup.sh`.
 - Partner API `/partner/v1` (book, label, track, reschedule).
 - Label bytes instead of a stub path.
 - A model call inside `understand()` so other wording maps onto the actions the services already have.
@@ -119,6 +120,20 @@ We will add to this list as we go. Order is not a promise of the next slice.
 ---
 
 ## Changelog
+
+### 2026-12-12 14:24 (UTC+8) — a booking is ready or held
+
+**Status:** The code is in the tree. Rebuild shipment and tracking before the suite checks it.
+
+**What it does**
+
+- A new parcel is `READY` unless the booking says `HELD` and gives a reason. The status stays `CREATED`.
+- `GET /shipments?pickup=READY` is the list a courier may take. Release clears the hold and leaves the status alone. An arrival does not release it.
+- A pickup scan on a held parcel is refused. The delivery scan is still what decides late or on time, against `promisedEnd`.
+
+**Verified**
+
+- `mvn -pl shipment-service,tracking-service -am -DskipTests compile` succeeded. `bash -n` passed on `test-pickup.sh`. The containers are not rebuilt yet.
 
 ### 2026-12-12 10:29 (UTC+8) — an activity log names who did what
 
@@ -930,12 +945,12 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-12 10:29 UTC+8)
+## Current snapshot (as of 2026-12-12 14:24 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | The suite passed 2026-12-12 through the operations checks. The activity log is compiled and still needs a rebuild. Plan limits are not enforced. Load balancing is not built. |
+| Runnable & tested live | The suite passed 2026-12-12 through the operations checks. The activity log and ready/held bookings are compiled and still need a rebuild. Plan limits are not enforced. Load balancing is not built. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
@@ -970,7 +985,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. The branch work passed on 2026-12-12. Next check is the activity-log rebuild, then `test-activity.sh`. Load balancing stays on the list.
+The working list is **To-do** at the top of this file. The branch work passed on 2026-12-12. Next check is the shipment and tracking rebuild, then `test-pickup.sh`. The activity log still needs its own rebuild if that has not been run. Load balancing stays on the list.
 
 ---
 

@@ -42,18 +42,22 @@ public class ShipmentController {
             request.setOrganizationId(organizationId);
         }
         ShipmentResponse response = shipmentService.create(request, teamRole, branchId);
+        String detail = "HELD".equals(response.getPickup())
+                ? "Booked " + response.getTrackingNo() + " held"
+                : "Booked " + response.getTrackingNo() + " ready";
         activityLog.record(response.getOrganizationId(), response.getBranchId(), userId, teamRole,
-                "BOOK_SHIPMENT", "SHIPMENT", response.getTrackingNo(), "Booked " + response.getTrackingNo());
+                "BOOK_SHIPMENT", "SHIPMENT", response.getTrackingNo(), detail);
         return response;
     }
 
     @GetMapping
     public List<ShipmentResponse> list(
             @RequestParam(required = false) Long branchId,
+            @RequestParam(required = false) String pickup,
             @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
             @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long callerBranch,
             @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
-        return shipmentService.list(branchId, teamRole, callerBranch, organizationId);
+        return shipmentService.list(branchId, teamRole, callerBranch, organizationId, pickup);
     }
 
     @GetMapping("/summary")
@@ -112,6 +116,19 @@ public class ShipmentController {
         ShipmentResponse response = shipmentService.cancel(trackingNo, organizationId, teamRole, branchId);
         activityLog.record(response.getOrganizationId(), response.getBranchId(), userId, teamRole,
                 "CANCEL_SHIPMENT", "SHIPMENT", response.getTrackingNo(), "Cancelled " + response.getTrackingNo());
+        return response;
+    }
+
+    @PostMapping("/{trackingNo}/release")
+    public ShipmentResponse release(
+            @PathVariable String trackingNo,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole,
+            @RequestHeader(value = "X-Deego-User-Id", required = false) Long userId) {
+        ShipmentResponse response = shipmentService.release(trackingNo, organizationId, teamRole, branchId);
+        activityLog.record(response.getOrganizationId(), response.getBranchId(), userId, teamRole,
+                "RELEASE_SHIPMENT", "SHIPMENT", response.getTrackingNo(), "Released " + response.getTrackingNo());
         return response;
     }
 }

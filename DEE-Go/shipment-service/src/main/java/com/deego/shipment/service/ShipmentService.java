@@ -1,6 +1,7 @@
 package com.deego.shipment.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.deego.shipment.domain.Shipment;
 import com.deego.shipment.dto.CreateShipmentRequest;
 import com.deego.shipment.dto.DaySummaryResponse;
@@ -45,6 +46,10 @@ public class ShipmentService {
         shipment.setCustomerUserId(req.getCustomerUserId());
         shipment.setExternalOrderNo(req.getExternalOrderNo());
         shipment.setStatus("CREATED");
+        shipment.setPickup(pickup(req.getPickup(), req.getHoldReason()));
+        if ("HELD".equals(shipment.getPickup())) {
+            shipment.setHoldReason(req.getHoldReason().trim());
+        }
         shipment.setSenderName(req.getSenderName());
         shipment.setSenderPhone(req.getSenderPhone());
         shipment.setSenderAddress(req.getSenderAddress());
@@ -74,11 +79,16 @@ public class ShipmentService {
         return toResponse(shipment);
     }
 
-    public List<ShipmentResponse> list(Long requestedBranch, String teamRole, Long callerBranch, Long callerOrg) {
+    public List<ShipmentResponse> list(Long requestedBranch, String teamRole, Long callerBranch, Long callerOrg,
+            String pickup) {
         Long branchId = BranchScope.readBranch(teamRole, callerBranch, requestedBranch);
+        String ready = pickupFilter(pickup);
         LambdaQueryWrapper<Shipment> query = new LambdaQueryWrapper<Shipment>()
                 .eq(Shipment::getBranchId, branchId)
                 .orderByAsc(Shipment::getId);
+        if (ready != null) {
+            query.eq(Shipment::getPickup, ready);
+        }
         if (callerOrg != null && teamRole != null && !teamRole.isBlank()) {
             query.eq(Shipment::getOrganizationId, callerOrg);
         }
@@ -169,12 +179,35 @@ public class ShipmentService {
         if (CLOSED.contains(shipment.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Shipment is closed");
         }
+        if ("OUT_FOR_DELIVERY".equals(next) && "HELD".equals(shipment.getPickup())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This parcel is held");
+        }
         shipment.setStatus(next);
         shipment.setUpdatedAt(LocalDateTime.now());
         if (("DELIVERED".equals(next) || "FAILED".equals(next)) && shipment.getDeliveredAt() == null) {
             shipment.setDeliveredAt(occurredAt != null ? occurredAt : LocalDateTime.now());
         }
         shipmentMapper.updateById(shipment);
+        return toResponse(shipment);
+    }
+
+    @Transactional
+    public ShipmentResponse release(String trackingNo, Long callerOrganizationId, String teamRole, Long callerBranch) {
+        Shipment shipment = require(trackingNo);
+        assertSameOrganization(callerOrganizationId, shipment);
+        BranchScope.checkWrite(teamRole, callerBranch, shipment.getBranchId());
+        if (CLOSED.contains(shipment.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Shipment is closed");
+        }
+        if (!"READY".equals(shipment.getPickup())) {
+            shipmentMapper.update(null, new LambdaUpdateWrapper<Shipment>()
+                    .eq(Shipment::getId, shipment.getId())
+                    .set(Shipment::getPickup, "READY")
+                    .set(Shipment::getHoldReason, null)
+                    .set(Shipment::getUpdatedAt, LocalDateTime.now()));
+            shipment.setPickup("READY");
+            shipment.setHoldReason(null);
+        }
         return toResponse(shipment);
     }
 
@@ -202,6 +235,8 @@ public class ShipmentService {
         r.setCustomerUserId(s.getCustomerUserId());
         r.setExternalOrderNo(s.getExternalOrderNo());
         r.setStatus(s.getStatus());
+        r.setPickup(s.getPickup());
+        r.setHoldReason(s.getHoldReason());
         r.setSenderName(s.getSenderName());
         r.setSenderPhone(s.getSenderPhone());
         r.setSenderAddress(s.getSenderAddress());
@@ -217,6 +252,37 @@ public class ShipmentService {
         r.setCreatedAt(s.getCreatedAt());
         r.setDeliveredAt(s.getDeliveredAt());
         return r;
+    }
+
+    private String pickup(String raw, String reason) {
+        if (raw == null || raw.isBlank()) {
+            return "READY";
+        }
+        String value = raw.trim().toUpperCase(Locale.ROOT);
+        if ("READY".equals(value)) {
+            return "READY";
+        }
+        if (!"HELD".equals(value)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pickup must be READY or HELD");
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A held parcel needs a reason");
+        }
+        if (reason.trim().length() > 64) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Hold reason is too long");
+        }
+        return "HELD";
+    }
+
+    private String pickupFilter(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String value = raw.trim().toUpperCase(Locale.ROOT);
+        if (!"READY".equals(value) && !"HELD".equals(value)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pickup must be READY or HELD");
+        }
+        return value;
     }
 
     private boolean onDay(LocalDateTime time, LocalDate day) {
