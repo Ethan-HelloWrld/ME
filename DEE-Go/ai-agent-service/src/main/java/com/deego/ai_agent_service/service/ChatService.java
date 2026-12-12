@@ -36,6 +36,9 @@ public class ChatService {
 
     private static final Set<String> MODES = Set.of("ANSWER", "GUIDE", "PREPARE");
     private static final Pattern TRACKING_NO = Pattern.compile("DG\\d{8}-\\d{4}");
+    private static final Pattern IT = Pattern.compile("\\bit\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CANCEL_WORD = Pattern.compile("\\bcancel\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern RELEASE_WORD = Pattern.compile("\\brelease\\b", Pattern.CASE_INSENSITIVE);
 
     private final ChatSessionMapper sessionMapper;
     private final ChatMessageMapper messageMapper;
@@ -88,7 +91,7 @@ public class ChatService {
 
     private void append(Long sessionId, String mode, String text) {
         Map<String, Object> trace = new LinkedHashMap<>();
-        String answer = reply(mode, text, trace);
+        String answer = reply(sessionId, mode, text, trace);
         LocalDateTime now = LocalDateTime.now();
         ChatMessage user = new ChatMessage();
         user.setSessionId(sessionId);
@@ -105,7 +108,7 @@ public class ChatService {
         messageMapper.insert(assistant);
     }
 
-    private String reply(String mode, String text, Map<String, Object> trace) {
+    private String reply(Long sessionId, String mode, String text, Map<String, Object> trace) {
         trace.put("mode", mode);
         if ("GUIDE".equals(mode)) {
             return "Do this yourself in the console. You asked: " + text;
@@ -113,66 +116,264 @@ public class ChatService {
         if ("PREPARE".equals(mode)) {
             return "Here is a draft. Confirm it before anything is submitted. You asked: " + text;
         }
-        Understood ask = understand(text);
+        ThreadState state = threadState(sessionId);
+        if (state.closed) {
+            trace.put("action", "FINISHED");
+            trace.put("closed", true);
+            return "This conversation is finished.";
+        }
+        Understood ask = understand(text, state);
         trace.put("source", ask.source);
-        if ("SHIPMENT_STATUS".equals(ask.action)) {
-            trace.put("action", ask.action);
+        trace.put("action", ask.action);
+        if (ask.trackingNo != null) {
             trace.put("trackingNo", ask.trackingNo);
+        }
+        if ("SHIPMENT_STATUS".equals(ask.action)) {
             return shipmentStatus(ask.trackingNo);
         }
         if ("LATE_TODAY".equals(ask.action)) {
-            trace.put("action", ask.action);
             return lateToday();
+        }
+        if ("CANCEL".equals(ask.action)) {
+            trace.put("pending", "CANCEL");
+            return "Cancel parcel " + ask.trackingNo + "? Confirm before it is cancelled.";
+        }
+        if ("RELEASE".equals(ask.action)) {
+            trace.put("pending", "RELEASE");
+            return "Release parcel " + ask.trackingNo + "? Confirm before the hold is cleared.";
+        }
+        if ("NEED_TRACKING".equals(ask.action)) {
+            return "Tell me the tracking number first.";
+        }
+        if ("CONFIRM".equals(ask.action)) {
+            return confirm(state, trace);
+        }
+        if ("DECLINE".equals(ask.action)) {
+            return "Nothing was changed.";
+        }
+        if ("DONE".equals(ask.action)) {
+            trace.put("closed", true);
+            return "All set.";
         }
         return "I can look this up in DEE-Go. You asked: " + text;
     }
 
-    // A model may choose SHIPMENT_STATUS, LATE_TODAY, or NONE when a key is set.
+    // A model may choose an action when a key is set. It does not write the reply.
     // No key, a failed call, or an unusable choice keeps the wording match.
     // GUIDE and PREPARE return before this and do not call the model.
-    private Understood understand(String text) {
+    // A finished conversation does not call the model either.
+    private Understood understand(String text, ThreadState state) {
         try {
-            ChatModel.Choice choice = chatModel.choose(text);
-            Understood fromModel = fromChoice(text, choice);
+            ChatModel.Choice choice = chatModel.choose(text, state.trackingNo, state.pending);
+            Understood fromModel = fromChoice(text, state, choice);
             if (fromModel != null) {
                 return fromModel;
             }
         } catch (RuntimeException ex) {
             // Fall through to the wording match.
         }
-        return fromWords(text);
+        return fromWords(text, state);
     }
 
-    private Understood fromChoice(String text, ChatModel.Choice choice) {
+    private Understood fromChoice(String text, ThreadState state, ChatModel.Choice choice) {
         if (choice == null) {
             return null;
         }
-        if ("LATE_TODAY".equals(choice.getAction())) {
+        String action = choice.getAction();
+        if ("LATE_TODAY".equals(action)) {
             return Understood.lateToday("model");
         }
-        if ("NONE".equals(choice.getAction())) {
+        if ("NONE".equals(action)) {
             return Understood.none("model");
         }
-        if ("SHIPMENT_STATUS".equals(choice.getAction())) {
-            String trackingNo = choice.getTrackingNo();
-            if (trackingNo != null
-                    && text.contains(trackingNo)
-                    && TRACKING_NO.matcher(trackingNo).matches()) {
+        if ("DONE".equals(action)) {
+            return Understood.done("model");
+        }
+        if ("CONFIRM".equals(action)) {
+            if (state.pending != null && state.trackingNo != null) {
+                return Understood.confirm(state.trackingNo, "model");
+            }
+            return null;
+        }
+        if ("DECLINE".equals(action)) {
+            if (state.pending != null) {
+                return Understood.decline("model");
+            }
+            return null;
+        }
+        if ("SHIPMENT_STATUS".equals(action)) {
+            String trackingNo = knownNumber(text, state, choice.getTrackingNo());
+            if (trackingNo != null) {
                 return Understood.shipmentStatus(trackingNo, "model");
             }
+            return null;
+        }
+        if ("CANCEL".equals(action) || "RELEASE".equals(action)) {
+            String trackingNo = knownNumber(text, state, choice.getTrackingNo());
+            if (trackingNo == null) {
+                return null;
+            }
+            if ("CANCEL".equals(action)) {
+                return Understood.cancel(trackingNo, "model");
+            }
+            return Understood.release(trackingNo, "model");
         }
         return null;
     }
 
-    private Understood fromWords(String text) {
-        Matcher matcher = TRACKING_NO.matcher(text);
-        if (matcher.find()) {
-            return Understood.shipmentStatus(matcher.group(), "words");
+    private Understood fromWords(String text, ThreadState state) {
+        String lower = text.toLowerCase(Locale.ROOT).replace('’', '\'');
+        if (lower.contains("that's all") || lower.contains("thats all")) {
+            return Understood.done("words");
         }
-        if (text.toLowerCase(Locale.ROOT).contains("late today")) {
+        boolean wantsCancel = CANCEL_WORD.matcher(text).find();
+        boolean wantsRelease = RELEASE_WORD.matcher(text).find();
+        if (wantsCancel && !wantsRelease) {
+            return actOrAsk("CANCEL", text, state);
+        }
+        if (wantsRelease && !wantsCancel) {
+            return actOrAsk("RELEASE", text, state);
+        }
+        if (state.pending != null && lower.matches("yes[.!]?")) {
+            return Understood.confirm(state.trackingNo, "words");
+        }
+        if (state.pending != null && lower.matches("no[.!]?")) {
+            return Understood.decline("words");
+        }
+        String inText = numberIn(text);
+        if (inText != null) {
+            return Understood.shipmentStatus(inText, "words");
+        }
+        if (refersToParcel(lower)) {
+            if (state.trackingNo == null) {
+                return Understood.needTracking("words");
+            }
+            return Understood.shipmentStatus(state.trackingNo, "words");
+        }
+        if (lower.contains("late today")) {
             return Understood.lateToday("words");
         }
         return Understood.none("words");
+    }
+
+    private Understood actOrAsk(String action, String text, ThreadState state) {
+        String trackingNo = numberIn(text);
+        if (trackingNo == null) {
+            trackingNo = state.trackingNo;
+        }
+        if (trackingNo == null) {
+            return Understood.needTracking("words");
+        }
+        if ("CANCEL".equals(action)) {
+            return Understood.cancel(trackingNo, "words");
+        }
+        return Understood.release(trackingNo, "words");
+    }
+
+    private String knownNumber(String text, ThreadState state, String offered) {
+        if (offered != null && TRACKING_NO.matcher(offered).matches()
+                && (text.contains(offered) || offered.equals(state.trackingNo))) {
+            return offered;
+        }
+        String inText = numberIn(text);
+        if (inText != null) {
+            return inText;
+        }
+        if (state.trackingNo != null && refersToParcel(text.toLowerCase(Locale.ROOT).replace('’', '\''))) {
+            return state.trackingNo;
+        }
+        return null;
+    }
+
+    private String numberIn(String text) {
+        Matcher matcher = TRACKING_NO.matcher(text);
+        return matcher.find() ? matcher.group() : null;
+    }
+
+    private boolean refersToParcel(String lower) {
+        return IT.matcher(lower).find() || lower.contains("that parcel") || lower.contains("the parcel");
+    }
+
+    private String confirm(ThreadState state, Map<String, Object> trace) {
+        trace.put("trackingNo", state.trackingNo);
+        if ("CANCEL".equals(state.pending)) {
+            return changeParcel(state.trackingNo, "/cancel",
+                    "Parcel " + state.trackingNo + " is CANCELLED.",
+                    "Parcel " + state.trackingNo + " could not be cancelled.");
+        }
+        if ("RELEASE".equals(state.pending)) {
+            return changeParcel(state.trackingNo, "/release",
+                    "Parcel " + state.trackingNo + " is released.",
+                    "Parcel " + state.trackingNo + " could not be released.");
+        }
+        return "Nothing was changed.";
+    }
+
+    private String changeParcel(String trackingNo, String path, String done, String failed) {
+        try {
+            http.post()
+                    .uri(shipmentUrl + "/shipments/" + trackingNo + path)
+                    .retrieve()
+                    .toBodilessEntity();
+            return done;
+        } catch (RestClientResponseException ex) {
+            int status = ex.getStatusCode().value();
+            if (status == 409) {
+                return "Parcel " + trackingNo + " is already closed.";
+            }
+            if (status == 404) {
+                return "Parcel " + trackingNo + " was not found.";
+            }
+            return failed;
+        } catch (Exception ex) {
+            return failed;
+        }
+    }
+
+    private ThreadState threadState(Long sessionId) {
+        ThreadState state = new ThreadState();
+        List<ChatMessage> rows = messageMapper.selectList(
+                new LambdaQueryWrapper<ChatMessage>()
+                        .eq(ChatMessage::getSessionId, sessionId)
+                        .orderByAsc(ChatMessage::getId));
+        Map<String, Object> lastAssistant = Map.of();
+        for (ChatMessage row : rows) {
+            if ("USER".equals(row.getRole()) && row.getContent() != null) {
+                String found = numberIn(row.getContent());
+                if (found != null) {
+                    state.trackingNo = found;
+                }
+            }
+            if (!"ASSISTANT".equals(row.getRole())) {
+                continue;
+            }
+            Map<String, Object> trace = readTrace(row.getToolTraceJson());
+            lastAssistant = trace;
+            Object trackingNo = trace.get("trackingNo");
+            if (trackingNo != null && !trackingNo.toString().isBlank()) {
+                state.trackingNo = trackingNo.toString();
+            }
+            if (Boolean.TRUE.equals(trace.get("closed"))) {
+                state.closed = true;
+            }
+        }
+        Object pending = lastAssistant.get("pending");
+        if ("CANCEL".equals(pending) || "RELEASE".equals(pending)) {
+            state.pending = pending.toString();
+        }
+        return state;
+    }
+
+    private Map<String, Object> readTrace(String json) {
+        if (json == null || json.isBlank()) {
+            return Map.of();
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<Map<String, Object>>() {
+            });
+        } catch (Exception ex) {
+            return Map.of();
+        }
     }
 
     private String shipmentStatus(String trackingNo) {
@@ -348,5 +549,36 @@ public class ChatService {
         private static Understood lateToday(String source) {
             return new Understood("LATE_TODAY", null, source);
         }
+
+        private static Understood cancel(String trackingNo, String source) {
+            return new Understood("CANCEL", trackingNo, source);
+        }
+
+        private static Understood release(String trackingNo, String source) {
+            return new Understood("RELEASE", trackingNo, source);
+        }
+
+        private static Understood needTracking(String source) {
+            return new Understood("NEED_TRACKING", null, source);
+        }
+
+        private static Understood confirm(String trackingNo, String source) {
+            return new Understood("CONFIRM", trackingNo, source);
+        }
+
+        private static Understood decline(String source) {
+            return new Understood("DECLINE", null, source);
+        }
+
+        private static Understood done(String source) {
+            return new Understood("DONE", null, source);
+        }
+    }
+
+    private static final class ThreadState {
+
+        private String trackingNo;
+        private String pending;
+        private boolean closed;
     }
 }

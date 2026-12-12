@@ -27,14 +27,20 @@ import org.springframework.web.client.RestClientResponseException;
 public class ChatModel {
 
     private static final Logger log = LoggerFactory.getLogger(ChatModel.class);
-    private static final Set<String> ACTIONS = Set.of("SHIPMENT_STATUS", "LATE_TODAY", "NONE");
+    private static final Set<String> ACTIONS = Set.of(
+            "SHIPMENT_STATUS", "LATE_TODAY", "CANCEL", "RELEASE", "CONFIRM", "DECLINE", "DONE", "NONE");
     private static final String INSTRUCTIONS = ""
             + "Reply with one JSON object and no other text. "
-            + "Use {\"action\":\"SHIPMENT_STATUS\",\"trackingNo\":\"...\"} only when the user asks about one parcel "
-            + "and that tracking number is in their message. "
+            + "Use {\"action\":\"SHIPMENT_STATUS\",\"trackingNo\":\"...\"} when the user asks about one parcel. "
             + "The number looks like DG, then 8 digits, a hyphen, and 4 digits. "
+            + "Use the number in the message, or the parcel already mentioned when they say it or that parcel. "
             + "Use {\"action\":\"LATE_TODAY\"} when they ask how many deliveries are late today, "
             + "including other wording for that same question. "
+            + "Use {\"action\":\"CANCEL\",\"trackingNo\":\"...\"} when they want that parcel cancelled. "
+            + "Use {\"action\":\"RELEASE\",\"trackingNo\":\"...\"} when they want that parcel released. "
+            + "Use {\"action\":\"CONFIRM\"} only when a confirmation is waiting and they agree. "
+            + "Use {\"action\":\"DECLINE\"} only when a confirmation is waiting and they refuse. "
+            + "Use {\"action\":\"DONE\"} when they say the conversation is over, such as that's all. "
             + "Use {\"action\":\"NONE\"} for anything else. "
             + "Do not invent a tracking number. Do not answer in a sentence.";
 
@@ -59,7 +65,7 @@ public class ChatModel {
         this.objectMapper = objectMapper;
     }
 
-    public Choice choose(String text) {
+    public Choice choose(String text, String rememberedTrackingNo, String pending) {
         if (!enabled()) {
             return null;
         }
@@ -68,7 +74,7 @@ public class ChatModel {
                     .uri(completionsUrl())
                     .header("Authorization", "Bearer " + apiKey)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(requestBody(text))
+                    .body(requestBody(prompt(text, rememberedTrackingNo, pending)))
                     .retrieve()
                     .body(String.class);
             return parse(raw);
@@ -90,6 +96,18 @@ public class ChatModel {
     private String completionsUrl() {
         String root = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
         return root + "/chat/completions";
+    }
+
+    private String prompt(String text, String rememberedTrackingNo, String pending) {
+        StringBuilder prompt = new StringBuilder();
+        if (rememberedTrackingNo != null && !rememberedTrackingNo.isBlank()) {
+            prompt.append("Parcel already mentioned: ").append(rememberedTrackingNo).append('\n');
+        }
+        if ("CANCEL".equals(pending) || "RELEASE".equals(pending)) {
+            prompt.append("Waiting to confirm: ").append(pending).append('\n');
+        }
+        prompt.append(text);
+        return prompt.toString();
     }
 
     private Map<String, Object> requestBody(String text) {

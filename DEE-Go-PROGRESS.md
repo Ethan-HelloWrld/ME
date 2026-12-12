@@ -66,7 +66,7 @@ These calls exist on the service ports. The gateway does not check a token yet, 
 - Forgot password, logout, and refresh are not built. `refresh_token` exists in the user schema and is unused.
 - Chat does not answer "which courier has the most stops left" or a weekly on-time summary.
 - Plan names Small / Growing / Larger are stored and not enforced. `/partner/v1` is not built.
-- The map line is not a road. Analytics does not add up the other databases. A model call inside `understand()` is written and still needs a rebuild before it is checked.
+- The map line is not a road. Analytics does not add up the other databases. The chat model call passed on 2026-12-12 with the key empty.
 
 ## Code quality — processes that should close
 
@@ -109,8 +109,9 @@ We will add to this list as we go. Order is not a promise of the next slice.
 - Ready and held bookings. `test-shipment-tracking.sh` and `test-pickup.sh` passed on 2026-12-12.
 - Partner API. `test-partner.sh` passed on 2026-12-12. Plan limits stay unenforced.
 - Label PDF. `test-label.sh` passed on 2026-12-12. `GET /labels/{trackingNo}.pdf` returns the page.
-- Chat model. Written. Rebuild `ai-agent-service`, then run `test-chat.sh`. Leave `AI_API_KEY` empty so the wording match stays.
-- Road geometry, and analytics that read the other databases.
+- Chat model. `test-chat.sh` passed on 2026-12-12 with `AI_API_KEY` empty. A set key may choose a parcel lookup, late today, or neither. The wording match stays when the key is empty.
+- Live chat. Written. Rebuild `ai-agent-service`, then run `test-chat.sh`. Leave `AI_API_KEY` empty. A follow-up can say "it", confirm a cancel or a release, and stop with "that's all".
+- Road geometry. The derived day read already asks the other services. The stored day report stays the numbers the caller posts.
 
 **Out of this pass until we say otherwise**
 
@@ -121,9 +122,24 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 ## Changelog
 
-### 2026-12-12 16:13 (UTC+8) — a model may choose the chat action
+### 2026-12-12 16:33 (UTC+8) — one chat can stay on a parcel
 
 **Status:** Written. Rebuild `ai-agent-service`, then run `test-chat.sh`. Leave `AI_API_KEY` empty.
+
+**What it does**
+
+- The open chat remembers the last tracking number. "It" or "that parcel" uses that number. A new tracking number replaces it.
+- "Cancel" and "release" ask first. "Yes" calls the cancel or release that already exists. "No" changes nothing. A closed parcel answers that it is already closed.
+- "That's all" answers `All set.` A later turn in that chat answers `This conversation is finished.` and does not look anything up or change a parcel.
+- There is no list of old chats. `GUIDE` and `PREPARE` stay the fixed sentences. With no key, the wording match stays. A set key may choose the same actions and still does not write the reply.
+
+**Verified**
+
+- `mvn -pl ai-agent-service -am -DskipTests compile` succeeded. `bash -n` passed on `test-chat.sh`. The container is not rebuilt yet.
+
+### 2026-12-12 16:13 (UTC+8) — a model may choose the chat action
+
+**Status:** Rebuilt. `test-chat.sh` passed with `AI_API_KEY` empty.
 
 **What it does**
 
@@ -135,7 +151,7 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 **Verified**
 
-- `mvn -pl ai-agent-service -am -DskipTests compile` succeeded. `bash -n` passed on `test-chat.sh`. The container is not rebuilt yet.
+- After the rebuild, `test-chat.sh` passed with `AI_API_KEY` empty.
 
 ### 2026-12-12 15:59 (UTC+8) — the label path returns a PDF
 
@@ -1017,18 +1033,18 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-12 16:13 UTC+8)
+## Current snapshot (as of 2026-12-12 16:33 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | The label PDF passed on 2026-12-12. The chat model call is written and not rebuilt yet. Plan limits are not enforced. |
+| Runnable & tested live | The chat model call passed on 2026-12-12 with the key empty. A follow-up that stays on the same parcel is written and not rebuilt yet. Plan limits are not enforced. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
 | Fleet | Courier, vehicle, shift, live GPS, and the breakdown report are in the tree. |
 | AI plan | Approving a plan records the decision. Applying an approved plan replaces the courier's route. The paste is in the tree. |
-| Chat | `ANSWER` returns a named parcel's status and today's late count. With a key set, a model may choose that lookup, late today, or neither. An empty key keeps the wording match. `GUIDE` and `PREPARE` stay fixed replies. |
+| Chat | `ANSWER` returns a named parcel's status and today's late count. The same chat can say "it", then confirm a cancel or a release, then stop. An empty key keeps the wording match. `GUIDE` and `PREPARE` stay fixed replies. |
 | Proposed route | Applying a proposal supersedes the live route and stores a delay message. The paste is in the tree. |
 | Analytics | One set of daily counts is in the tree. Recording the same day replaces them. |
 | Simulation | `POST /simulations` stores the demo beats. `POST /simulations/live` books a real parcel and leaves a pending plan. Both pastes are in the tree. |
@@ -1057,7 +1073,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. The chat model call is written. Next check is an `ai-agent-service` rebuild, then `test-chat.sh`, with `AI_API_KEY` left empty. Plan limits stay unenforced.
+The working list is **To-do** at the top of this file. A live chat about one parcel is written. Next check is an `ai-agent-service` rebuild, then `test-chat.sh`, with `AI_API_KEY` left empty. Plan limits stay unenforced.
 
 ---
 

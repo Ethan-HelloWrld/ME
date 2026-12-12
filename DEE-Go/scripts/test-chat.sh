@@ -1,6 +1,7 @@
 #!/bin/bash
 # Open a chat, then ask for an answer, a guide, and a draft.
 # ANSWER matches a tracking number or the words "late today" when AI_API_KEY is empty.
+# A later turn can say "it", then confirm a cancel or a release. "That's all" ends that chat.
 # GUIDE and PREPARE stay fixed sentences and do not call a model.
 # Usage: bash DEE-Go/scripts/test-chat.sh
 
@@ -326,3 +327,124 @@ sys.exit(0 if messages and messages[-1].get("content") == expected else 1)
   exit 1
 fi
 echo "PASS a late question in guide keeps the fixed reply"
+
+expect_last() {
+  local expected="$1"
+  if ! printf '%s' "$HTTP_BODY" | python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+messages = body.get("messages") or []
+sys.exit(0 if messages and messages[-1].get("content") == sys.argv[1] else 1)
+' "$expected"; then
+    echo "FAIL chat reply expected [$expected] got $HTTP_BODY"
+    exit 1
+  fi
+}
+
+say() {
+  local chat_id="$1"
+  local message="$2"
+  http POST "$AI_URL/chats/$chat_id/messages" "{\"message\":$(printf '%s' "$message" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')}"
+  if [ "$HTTP_CODE" != "200" ]; then
+    echo "FAIL turn [$message] HTTP $HTTP_CODE $HTTP_BODY"
+    exit 1
+  fi
+}
+
+http POST "$AI_URL/chats" "{\"userId\":1,\"mode\":\"ANSWER\",\"message\":\"Where is parcel $TRACKING?\"}"
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL conversation HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+LIVE="$(printf '%s' "$HTTP_BODY" | json_get id)"
+expect_last "Parcel $TRACKING is CREATED."
+
+say "$LIVE" "Where is it?"
+expect_last "Parcel $TRACKING is CREATED."
+echo "PASS a follow-up can say it"
+
+say "$LIVE" "Cancel it"
+expect_last "Cancel parcel $TRACKING? Confirm before it is cancelled."
+http GET "$SHIP_URL/shipments/$TRACKING"
+if [ "$(printf '%s' "$HTTP_BODY" | json_get status)" != "CREATED" ]; then
+  echo "FAIL cancel was applied before confirmation $HTTP_BODY"
+  exit 1
+fi
+echo "PASS cancel waits for confirmation"
+
+say "$LIVE" "no"
+expect_last "Nothing was changed."
+http GET "$SHIP_URL/shipments/$TRACKING"
+if [ "$(printf '%s' "$HTTP_BODY" | json_get status)" != "CREATED" ]; then
+  echo "FAIL a refusal changed the parcel $HTTP_BODY"
+  exit 1
+fi
+echo "PASS no leaves the parcel alone"
+
+say "$LIVE" "Cancel it"
+expect_last "Cancel parcel $TRACKING? Confirm before it is cancelled."
+say "$LIVE" "yes"
+expect_last "Parcel $TRACKING is CANCELLED."
+http GET "$SHIP_URL/shipments/$TRACKING"
+if [ "$(printf '%s' "$HTTP_BODY" | json_get status)" != "CANCELLED" ]; then
+  echo "FAIL confirmed cancel status $HTTP_BODY"
+  exit 1
+fi
+echo "PASS yes cancels the parcel"
+
+say "$LIVE" "Release it"
+expect_last "Release parcel $TRACKING? Confirm before the hold is cleared."
+say "$LIVE" "yes"
+expect_last "Parcel $TRACKING is already closed."
+echo "PASS a closed parcel is not released"
+
+say "$LIVE" "That's all"
+expect_last "All set."
+say "$LIVE" "Where is it?"
+expect_last "This conversation is finished."
+echo "PASS that's all ends the conversation"
+
+http POST "$AI_URL/chats" '{"userId":1,"mode":"ANSWER","message":"Cancel it"}'
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL cancel without a parcel HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+expect_last "Tell me the tracking number first."
+echo "PASS cancel without a parcel asks for the number"
+
+http POST "$SHIP_URL/shipments" "{
+  \"organizationId\": $ORG_ID,
+  \"senderName\": \"Chat Co\",
+  \"senderAddress\": \"12 Warehouse Rd\",
+  \"recipientName\": \"Held Buyer\",
+  \"recipientPhone\": \"555-0101\",
+  \"recipientAddress\": \"89 Market St\",
+  \"pickup\": \"HELD\",
+  \"holdReason\": \"NOT_AT_BRANCH\"
+}"
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL held shipment HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+HELD="$(printf '%s' "$HTTP_BODY" | json_get trackingNo)"
+http POST "$AI_URL/chats" "{\"userId\":1,\"mode\":\"ANSWER\",\"message\":\"Where is parcel $HELD?\"}"
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL held chat HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+HELD_CHAT="$(printf '%s' "$HTTP_BODY" | json_get id)"
+say "$HELD_CHAT" "Release it"
+expect_last "Release parcel $HELD? Confirm before the hold is cleared."
+http GET "$SHIP_URL/shipments/$HELD"
+if [ "$(printf '%s' "$HTTP_BODY" | json_get pickup)" != "HELD" ]; then
+  echo "FAIL release was applied before confirmation $HTTP_BODY"
+  exit 1
+fi
+say "$HELD_CHAT" "yes"
+expect_last "Parcel $HELD is released."
+http GET "$SHIP_URL/shipments/$HELD"
+if [ "$(printf '%s' "$HTTP_BODY" | json_get pickup)" != "READY" ]; then
+  echo "FAIL confirmed release pickup $HTTP_BODY"
+  exit 1
+fi
+echo "PASS yes releases the hold"
