@@ -24,29 +24,24 @@ export interface RegisterRequest {
   role: BackendRole;
   /** Optional: creates an organization with plan SMALL, user becomes OWNER. */
   organizationName?: string;
+  turnstileToken?: string;
 }
 
-/** AuthResponse.java — Long fields serialize as numbers or null. */
+/** Wire response and per-tab session. Nullable scope is never replaced with sample IDs. */
 export interface AuthResponse {
   accessToken: string;
-  tokenType: string; // "Bearer"
-  userId: number;
-  email: string;
-  role: BackendRole | string;
-  organizationId: number | null;
-  plan: BackendPlan | string | null;
-}
-
-/** In-memory session kept by the app after a real backend login/register. */
-export interface AuthSession {
-  accessToken: string;
+  refreshToken: string;
   tokenType: string;
   userId: number;
   email: string;
-  role: string;
+  role: BackendRole | 'STAFF' | string;
   organizationId: number | null;
-  plan: string | null;
+  branchId: number | null;
+  teamId: number | null;
+  plan: BackendPlan | string | null;
+  emailVerified: boolean | null;
 }
+export type AuthSession = AuthResponse;
 
 export const PASSWORD_MIN_LENGTH = 6;
 export const PASSWORD_MAX_LENGTH = 72;

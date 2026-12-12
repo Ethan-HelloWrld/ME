@@ -20,9 +20,9 @@ import { PWAInstallButton } from './PWAInstallButton';
 
 interface AuthScreenProps {
   demoAccounts: DemoAccount[];
-  onSelectAccount: (account: DemoAccount) => void;
-  onEnterReceiverTracking: () => void;
-  onSignUpAccount: (
+  onSelectAccount?: (account: DemoAccount) => void;
+  onEnterReceiverTracking?: () => void;
+  onSignUpAccount?: (
     name: string,
     email: string,
     organization: string,
@@ -54,7 +54,7 @@ export function AuthScreen({
   const [signUpName, setSignUpName] = useState('');
   const [signUpEmail, setSignUpEmail] = useState('');
   const [signUpPassword, setSignUpPassword] = useState('');
-  const [signUpOrg, setSignUpOrg] = useState('Sahara Deliveries');
+  const [signUpOrg, setSignUpOrg] = useState(mock ? 'Sahara Deliveries' : '');
   const [signUpRole, setSignUpRole] = useState<'manager' | 'courier'>('manager');
   const [signUpError, setSignUpError] = useState<string | null>(null);
 
@@ -93,7 +93,7 @@ export function AuthScreen({
       return;
     }
     setLoginError(null);
-    onSelectAccount(match);
+    onSelectAccount?.(match);
   };
 
   const handleSignUpSubmit = async (e: React.FormEvent) => {
@@ -136,7 +136,7 @@ export function AuthScreen({
       return;
     }
     setSignUpError(null);
-    onSignUpAccount(
+    onSignUpAccount?.(
       signUpName.trim(),
       signUpEmail.trim(),
       signUpOrg.trim(),
@@ -161,10 +161,10 @@ export function AuthScreen({
           </div>
           <div className="text-xs text-slate-500">
             Delivery workspace ·{' '}
-            <strong className="text-slate-800">Sahara Deliveries</strong>
+            <strong className="text-slate-800">{mock ? 'Sahara Deliveries' : 'API Gateway'}</strong>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        {mock && <div className="flex flex-wrap items-center gap-2.5">
           <PWAInstallButton label="Install Courier PWA" />
           <button
             type="button"
@@ -174,7 +174,7 @@ export function AuthScreen({
             <Search className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
             <span>Track a parcel</span>
           </button>
-        </div>
+        </div>}
       </header>
 
       <main className="max-w-6xl w-full mx-auto my-8 sm:my-12 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-start">
@@ -182,22 +182,26 @@ export function AuthScreen({
         <section className="order-2 lg:order-1 lg:col-span-5 rounded-2xl bg-ink-950 text-white p-6 sm:p-8 lg:py-10 space-y-8">
           <div className="flex items-center gap-3 text-ink-300 text-sm">
             <Truck className="h-5 w-5 text-signal-500" aria-hidden="true" />
-            Sahara Deliveries
+            {mock ? 'Sahara Deliveries' : 'Read-only shipment workspace'}
           </div>
           <div>
             <h1 className="text-3xl sm:text-4xl font-bold tracking-tight leading-tight text-balance">
               Every parcel. Every stop. One clear view.
             </h1>
             <p className="text-sm text-ink-300 mt-4 leading-relaxed">
-              Keep your branches, couriers, and deliveries moving together across Sunport Metro.
+              {mock ? 'Keep your branches, couriers, and deliveries moving together across Sunport Metro.' : 'Sign in through the gateway to view your branch’s shipment manifest.'}
             </p>
           </div>
           <div className="hidden lg:block divide-y divide-ink-800">
-            {[
+            {(mock ? [
               { Icon: Building2, title: 'Manage the dispatch floor', detail: 'Register shipments, assign routes, and review delivery risks.' },
               { Icon: Truck, title: 'Take the route with you', detail: 'Scan parcels, follow stops, and capture proof of delivery.' },
               { Icon: Search, title: 'Keep receivers informed', detail: 'Track a parcel, view delivery updates, or request a new time.' },
-            ].map(({ Icon, title, detail }) => (
+            ] : [
+              { Icon: Building2, title: 'Your branch manifest', detail: 'Load real records using your authenticated branch assignment.' },
+              { Icon: Search, title: 'Inspect shipment details', detail: 'Search tracking numbers and check delivery and pickup states.' },
+              { Icon: ShieldAlert, title: 'Read-only access', detail: 'No operational write actions are connected in this phase.' },
+            ]).map(({ Icon, title, detail }) => (
               <div key={title} className="flex gap-4 py-4">
                 <Icon className="h-5 w-5 shrink-0 text-signal-500 mt-0.5" aria-hidden="true" />
                 <div><h2 className="text-sm font-semibold">{title}</h2><p className="text-xs leading-relaxed text-ink-300 mt-1">{detail}</p></div>
@@ -210,7 +214,7 @@ export function AuthScreen({
             </div>
           ) : (
             <div className="text-xs text-ink-700 bg-emerald-50 border border-emerald-200 rounded-lg p-3">
-              <strong>Live sign-in:</strong> Accounts are verified by the DEE-Go user service. Operations data in the workspace is still sample data for now.
+              <strong>Live sign-in:</strong> Authentication uses the API Gateway. This phase connects read-only Shipments; no sample operational data is loaded.
             </div>
           )}
         </section>
@@ -220,7 +224,7 @@ export function AuthScreen({
           <div>
             <span className="badge-signal">{mock ? 'Demo workspace' : 'Team workspace'}</span>
             <h2 className="text-2xl font-bold tracking-tight mt-3">{authTab === 'signup' ? 'Create your account' : authTab === 'login' ? 'Log in to DEE-Go' : 'Choose your workspace'}</h2>
-            <p className="text-sm text-ink-700 mt-2">{authTab === 'signup' ? 'Choose your role and enter your team details to open your workspace.' : authTab === 'login' ? 'Sign in with your team email. Managers start on the dispatch dashboard.' : 'Choose a sample account to explore dispatch operations or courier deliveries.'}</p>
+            <p className="text-sm text-ink-700 mt-2">{authTab === 'signup' ? 'Choose your role and enter your team details to open your workspace.' : authTab === 'login' ? (mock ? 'Sign in with your team email. Managers start on the dispatch dashboard.' : 'Sign in with your work email to view real shipments.') : 'Choose a sample account to explore dispatch operations or courier deliveries.'}</p>
           </div>
           <div
             role="group"
@@ -281,7 +285,7 @@ export function AuthScreen({
                     <button
                       key={acc.id}
                       type="button"
-                      onClick={() => onSelectAccount(acc)}
+                      onClick={() => onSelectAccount?.(acc)}
                       className={`w-full text-left p-4 rounded-xl border transition-colors flex items-center justify-between gap-3 ${acc.role === 'manager' ? 'border-ink-900 bg-canvas hover:bg-signal-100' : 'border-line hover:border-ink-700 hover:bg-canvas'}`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
@@ -509,7 +513,7 @@ export function AuthScreen({
       </main>
 
       <footer className="max-w-6xl w-full mx-auto text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-line">
-        <span>DEE-Go Delivery Platform · Sahara Deliveries Demo</span>
+        <span>DEE-Go Delivery Platform · {mock ? 'Sahara Deliveries Demo' : 'Gateway workspace'}</span>
         <span>Branches, routes, and deliveries in one workspace</span>
       </footer>
     </div>

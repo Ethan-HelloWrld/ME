@@ -14,6 +14,8 @@ import {
   Warehouse,
   X,
 } from 'lucide-react';
+import { USE_MOCK_API } from './config/env';
+import { RealApp } from './components/RealApp';
 import { AuthScreen } from './components/AuthScreen';
 import { BranchesView } from './components/BranchesView';
 import { CourierApp } from './components/CourierApp';
@@ -71,6 +73,10 @@ function readInitialTrackParam(): string {
 }
 
 export default function App() {
+  return USE_MOCK_API ? <MockApp /> : <RealApp />;
+}
+
+function MockApp() {
   const initialTrack = readInitialTrackParam();
   const [state, setState] = useState<LogisticsState>(() => logisticsApi.loadState());
   const [demoAccounts, setDemoAccounts] = useState<DemoAccount[]>(DEMO_ACCOUNTS);
@@ -373,15 +379,7 @@ export default function App() {
       branchId: uiRole === 'manager' ? state.branches[0]?.id : undefined,
       courierId: uiRole === 'courier' ? state.couriers[0]?.id : undefined,
     };
-    setAuthSession({
-      accessToken: res.accessToken,
-      tokenType: res.tokenType,
-      userId: res.userId,
-      email: res.email,
-      role: res.role,
-      organizationId: res.organizationId,
-      plan: res.plan,
-    });
+    setAuthSession({ ...res });
     setActiveAccount(account);
     setActiveRole(uiRole);
     setActiveSection('operations');
