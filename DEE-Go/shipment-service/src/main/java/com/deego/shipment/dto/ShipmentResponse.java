@@ -25,6 +25,7 @@ public class ShipmentResponse {
     private LocalDateTime currentEta;
     private String labelUrl;
     private LocalDateTime createdAt;
+    private LocalDateTime deliveredAt;
 
     public Long getId() {
         return id;
@@ -184,5 +185,13 @@ public class ShipmentResponse {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public LocalDateTime getDeliveredAt() {
+        return deliveredAt;
+    }
+
+    public void setDeliveredAt(LocalDateTime deliveredAt) {
+        this.deliveredAt = deliveredAt;
     }
 }

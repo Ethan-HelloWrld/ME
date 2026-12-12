@@ -5,13 +5,16 @@ import com.deego.routing_service.client.NotificationClient;
 import com.deego.routing_service.domain.DeliveryRoute;
 import com.deego.routing_service.domain.ProposedRoute;
 import com.deego.routing_service.domain.RouteStop;
+import com.deego.routing_service.dto.ActualStopRequest;
 import com.deego.routing_service.dto.CreateProposalRequest;
 import com.deego.routing_service.dto.CreateRouteRequest;
 import com.deego.routing_service.dto.MapResponse;
 import com.deego.routing_service.dto.MapStopResponse;
 import com.deego.routing_service.dto.NotifyRequest;
 import com.deego.routing_service.dto.ProposalResponse;
+import com.deego.routing_service.dto.RouteLoadResponse;
 import com.deego.routing_service.dto.RouteResponse;
+import com.deego.routing_service.dto.StopSummaryResponse;
 import com.deego.routing_service.mapper.DeliveryRouteMapper;
 import com.deego.routing_service.mapper.ProposedRouteMapper;
 import com.deego.routing_service.mapper.RouteStopMapper;
@@ -85,6 +88,88 @@ public class RoutingService {
         DeliveryRoute route = insertRoute(request.getCourierId(), request.getServiceDate(), trackingNos,
                 organizationId, branchId);
         return toRoute(route, trackingNos.size());
+    }
+
+    @Transactional
+    public void markActual(ActualStopRequest request) {
+        LocalDateTime arrivedAt = request.getArrivedAt() != null ? request.getArrivedAt() : LocalDateTime.now();
+        List<RouteStop> stops = stopMapper.selectList(
+                new LambdaQueryWrapper<RouteStop>()
+                        .eq(RouteStop::getTrackingNo, request.getTrackingNo().trim())
+                        .orderByDesc(RouteStop::getId));
+        for (RouteStop stop : stops) {
+            if (stop.getActualArrival() == null) {
+                stop.setActualArrival(arrivedAt);
+                stop.setStopStatus("DONE");
+                stopMapper.updateById(stop);
+                return;
+            }
+        }
+    }
+
+    public RouteLoadResponse load(Long courierId, LocalDate serviceDate) {
+        if (courierId == null || serviceDate == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Courier and date are required");
+        }
+        RouteLoadResponse response = new RouteLoadResponse();
+        response.setCourierId(courierId);
+        response.setServiceDate(serviceDate);
+        BigDecimal weight = BigDecimal.ZERO;
+        List<DeliveryRoute> routes = routeMapper.selectList(
+                new LambdaQueryWrapper<DeliveryRoute>()
+                        .eq(DeliveryRoute::getCourierId, courierId)
+                        .eq(DeliveryRoute::getServiceDate, serviceDate));
+        for (DeliveryRoute route : routes) {
+            List<RouteStop> stops = stopMapper.selectList(
+                    new LambdaQueryWrapper<RouteStop>().eq(RouteStop::getRouteId, route.getId()));
+            for (RouteStop stop : stops) {
+                response.setStopCount(response.getStopCount() + 1);
+                String status = stop.getStopStatus() == null ? "PENDING" : stop.getStopStatus();
+                if ("DONE".equals(status)) {
+                    response.setDoneStops(response.getDoneStops() + 1);
+                } else if ("SKIPPED".equals(status)) {
+                    response.setSkippedStops(response.getSkippedStops() + 1);
+                } else {
+                    response.setPendingStops(response.getPendingStops() + 1);
+                }
+                weight = weight.add(weightOf(stop.getTrackingNo()));
+            }
+        }
+        response.setWeightKg(weight);
+        return response;
+    }
+
+    public StopSummaryResponse stopSummary(LocalDate day) {
+        if (day == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Day is required");
+        }
+        StopSummaryResponse response = new StopSummaryResponse();
+        response.setDay(day);
+        int done = 0;
+        for (RouteStop stop : stopMapper.selectList(new LambdaQueryWrapper<>())) {
+            if ("DONE".equals(stop.getStopStatus()) && stop.getActualArrival() != null
+                    && stop.getActualArrival().toLocalDate().equals(day)) {
+                done++;
+            }
+        }
+        response.setStopsCompleted(done);
+        return response;
+    }
+
+    private BigDecimal weightOf(String trackingNo) {
+        try {
+            Map<String, Object> body = http.get()
+                    .uri(shipmentUrl + "/shipments/" + trackingNo)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<Map<String, Object>>() {
+                    });
+            if (body != null && body.get("weightKg") instanceof Number number) {
+                return BigDecimal.valueOf(number.doubleValue());
+            }
+        } catch (RuntimeException ex) {
+            log.warn("Could not read weight for {}: {}", trackingNo, ex.toString());
+        }
+        return BigDecimal.ZERO;
     }
 
     public List<RouteResponse> list(Long requestedBranch, String teamRole, Long callerBranch, Long callerOrg) {

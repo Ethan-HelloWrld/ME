@@ -88,13 +88,13 @@ Several processes stop halfway. A later status can still overwrite an earlier on
 
 We will add to this list as we go. Order is not a promise of the next slice.
 
-**Confirm the last slice**
+**Passed 2026-12-12**
 
-- Rebuild user-service, the gateway, shipment-service, routing-service, fleet-service, and warehouse-service. Wait until health is `UP`, then `bash DEE-Go/scripts/test-auth.sh`, `test-invite.sh`, `test-verify.sh`, `test-accounts.sh`, `test-branch-people.sh`, `test-gateway.sh`, `test-branch-scope.sh`, and `test-branch-work.sh`.
+- The rebuild suite passed, including accounts, invites, verification, branch stamps on parcels, routes, couriers, docks, and delays, and moving or deleting a branch.
 
 **Close the processes above**
 
-- Branch rules, and moving or deleting a branch, are written and still need a rebuild. Leave `TURNSTILE_SECRET` empty until the widget is on the register form.
+- Leave `TURNSTILE_SECRET` empty until the widget is on the register form.
 
 **When the SES account is ready**
 
@@ -102,11 +102,12 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 **Accounts and product, still open**
 
-- Enforce Small / Growing / Larger.
+- Plan limits are written and not enforced. Payment is later. Small books, opens the label, and tracks. Growing also opens a branch, invites people, posts a day report, and sends customer email. Larger also registers a webhook.
+- Load balancing. One container per service today. The gateway uses a fixed address, and each service calls the others at one URL. A normal startup leaves Nacos off. Spreading calls across more than one copy of a service is not built.
+- Stop times, failure reasons, delay minutes, the shift trail, dock wait, and van load. `test-shipment-tracking.sh`, `test-operations.sh`, and `test-chat.sh` passed after the rebuild on 2026-12-12. The full suite has not been re-run.
 - Partner API `/partner/v1` (book, label, track, reschedule).
 - Label bytes instead of a stub path.
 - A model call inside `understand()` so other wording maps onto the actions the services already have.
-- Gateway JWT, then Nacos and `lb://`.
 - Road geometry, and analytics that read the other databases.
 
 **Out of this pass until we say otherwise**
@@ -117,6 +118,39 @@ We will add to this list as we go. Order is not a promise of the next slice.
 ---
 
 ## Changelog
+
+### 2026-12-12 10:17 (UTC+8) — the day is counted from the work
+
+**Status:** Rebuilt. `test-shipment-tracking.sh`, `test-operations.sh`, and `test-chat.sh` passed. The full suite has not been re-run.
+
+**What it does**
+
+- A delivery or a failed attempt stores the time. A parcel is late when its promise was that day and the delivery was later, or the window passed and it is still open.
+- A failed scan requires a reason and can carry a media reference. Both go into the in-app message.
+- Clearing a delay stores the minutes. The shift keeps each GPS point. The dock shows the wait from arrival to sort. A route shows stops done and the weight next to the van's capacity.
+- `GET /analytics/days/{day}/derived` reads those services. The typed day report is unchanged. Chat uses the parcel count when it is above zero, and otherwise the stored report.
+
+**Verified**
+
+- Compile succeeded. After the rebuild, `test-shipment-tracking.sh`, `test-operations.sh`, and `test-chat.sh` passed. The first run was empty replies because the scripts started before Tomcat was listening.
+
+### 2026-12-12 10:01 (UTC+8) — plan limits written, not enforced
+
+**Status:** Recorded. No call checks the plan, and there is no payment step.
+
+**What it does**
+
+- A new organization stays `SMALL`. The token still returns `plan`.
+- Small is meant to book, open the label path, and track. Growing adds a branch, invites, a day report, and customer email. Larger adds a webhook. Bulk create, the partner API, and rate limits stay out of this list.
+
+### 2026-12-12 09:53 (UTC+8) — branch work confirmed
+
+**Status:** Passed. No new code in this step.
+
+**Verified**
+
+- The rebuild suite passed: accounts, invites, verification, branch stamps, warehouse and delay branches, and moving or deleting a branch.
+- Load balancing is on the open list. Plan limits are the next slice, and they are not written yet.
 
 ### 2026-12-12 09:42 (UTC+8) — move an account, or delete a branch
 
@@ -880,12 +914,12 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-12 09:42 UTC+8)
+## Current snapshot (as of 2026-12-12 10:17 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | The suite passed 2026-12-10 through a delay ending on the van and the parcels. Invites, verification, account rules, branch stamps, and moving or deleting a branch are compiled and still need a rebuild. |
+| Runnable & tested live | The suite passed 2026-12-12 through branch stamps and moving or deleting a branch. After the rebuild, shipment tracking, the operations checks, and chat passed. Plan limits are not enforced. Load balancing is not built. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
@@ -920,7 +954,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. The delay ending passed. Next check is the rebuild, then `test-auth.sh`, `test-invite.sh`, `test-verify.sh`, `test-accounts.sh`, `test-branch-people.sh`, `test-gateway.sh`, `test-branch-scope.sh`, and `test-branch-work.sh`.
+The working list is **To-do** at the top of this file. The branch work passed on 2026-12-12. Shipment tracking, the operations checks, and chat passed after the rebuild. Load balancing stays on the list.
 
 ---
 

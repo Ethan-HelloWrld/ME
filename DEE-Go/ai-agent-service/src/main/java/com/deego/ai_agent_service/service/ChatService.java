@@ -157,6 +157,10 @@ public class ChatService {
     }
 
     private String lateToday() {
+        Integer fromParcels = parcelLateCount();
+        if (fromParcels != null && fromParcels > 0) {
+            return lateSentence(fromParcels);
+        }
         try {
             Map<String, Object> body = http.get()
                     .uri(analyticsUrl + "/analytics/days/" + LocalDate.now())
@@ -168,14 +172,7 @@ public class ChatService {
             if (!(late instanceof Number countValue)) {
                 return "Analytics did not answer.";
             }
-            int count = countValue.intValue();
-            if (count == 0) {
-                return "No deliveries are late today.";
-            }
-            if (count == 1) {
-                return "1 delivery is late today.";
-            }
-            return count + " deliveries are late today.";
+            return lateSentence(countValue.intValue());
         } catch (RestClientResponseException ex) {
             if (ex.getStatusCode().value() == 404) {
                 return "No report is stored for today.";
@@ -184,6 +181,30 @@ public class ChatService {
         } catch (Exception ex) {
             return "Analytics did not answer.";
         }
+    }
+
+    private Integer parcelLateCount() {
+        try {
+            Map<String, Object> body = http.get()
+                    .uri(shipmentUrl + "/shipments/summary?day=" + LocalDate.now())
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<Map<String, Object>>() {
+                    });
+            Object late = body == null ? null : body.get("late");
+            return late instanceof Number count ? count.intValue() : null;
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private String lateSentence(int count) {
+        if (count == 0) {
+            return "No deliveries are late today.";
+        }
+        if (count == 1) {
+            return "1 delivery is late today.";
+        }
+        return count + " deliveries are late today.";
     }
 
     private String mode(String raw) {

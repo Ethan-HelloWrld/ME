@@ -14,6 +14,7 @@ public class DelayResponse {
     private String detail;
     private LocalDateTime startedAt;
     private LocalDateTime clearedAt;
+    private Integer durationMinutes;
     private String vehicleStatus;
 
     public Long getId() {
@@ -94,6 +95,14 @@ public class DelayResponse {
 
     public void setClearedAt(LocalDateTime clearedAt) {
         this.clearedAt = clearedAt;
+    }
+
+    public Integer getDurationMinutes() {
+        return durationMinutes;
+    }
+
+    public void setDurationMinutes(Integer durationMinutes) {
+        this.durationMinutes = durationMinutes;
     }
 
     public String getVehicleStatus() {

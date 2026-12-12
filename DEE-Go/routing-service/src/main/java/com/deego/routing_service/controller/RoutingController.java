@@ -1,19 +1,25 @@
 package com.deego.routing_service.controller;
 
+import com.deego.routing_service.dto.ActualStopRequest;
 import com.deego.routing_service.dto.CreateProposalRequest;
 import com.deego.routing_service.dto.CreateRouteRequest;
 import com.deego.routing_service.dto.MapResponse;
 import com.deego.routing_service.dto.ProposalResponse;
+import com.deego.routing_service.dto.RouteLoadResponse;
 import com.deego.routing_service.dto.RouteResponse;
+import com.deego.routing_service.dto.StopSummaryResponse;
 import com.deego.routing_service.service.RoutingService;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -43,6 +49,22 @@ public class RoutingController {
             @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long callerBranch,
             @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
         return routingService.list(branchId, teamRole, callerBranch, organizationId);
+    }
+
+    @GetMapping("/load")
+    public RouteLoadResponse load(@RequestParam Long courierId, @RequestParam LocalDate serviceDate) {
+        return routingService.load(courierId, serviceDate);
+    }
+
+    @GetMapping("/summary")
+    public StopSummaryResponse stopSummary(@RequestParam LocalDate day) {
+        return routingService.stopSummary(day);
+    }
+
+    @PostMapping("/stops/actual")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void markActual(@Valid @RequestBody ActualStopRequest request) {
+        routingService.markActual(request);
     }
 
     @GetMapping("/{id}/map")

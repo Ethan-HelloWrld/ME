@@ -45,6 +45,8 @@ Booking, labels, and rescheduling are done by the branch that delivers the parce
 | **Growing business** | Same basics, plus bulk create, invite staff, see reports, get automatic updates. |
 | **Larger business** | Everything above, plus clear “API / connect your system” area so their own store or warehouse software can talk to DEE-Go. |
 
+The limits to apply later, once payment exists: Small books, opens the label, and tracks. Growing also opens a branch, invites people, posts a day report, and sends customer email. Larger also registers a webhook. The console does not hide those tools yet.
+
 The public tracking page does not show the fleet map, other companies’ parcels, or the re-route screen. That page is one shipment.
 
 ### B. Courier — Courier App (phone-friendly)

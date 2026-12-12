@@ -18,6 +18,7 @@ public class DelayIncident {
     private String detail;
     private LocalDateTime startedAt;
     private LocalDateTime clearedAt;
+    private Integer durationMinutes;
 
     public Long getId() {
         return id;
@@ -89,5 +90,13 @@ public class DelayIncident {
 
     public void setClearedAt(LocalDateTime clearedAt) {
         this.clearedAt = clearedAt;
+    }
+
+    public Integer getDurationMinutes() {
+        return durationMinutes;
+    }
+
+    public void setDurationMinutes(Integer durationMinutes) {
+        this.durationMinutes = durationMinutes;
     }
 }

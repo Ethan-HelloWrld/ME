@@ -4,6 +4,8 @@ import com.deego.fleet_service.dto.CourierResponse;
 import com.deego.fleet_service.dto.CreateCourierRequest;
 import com.deego.fleet_service.dto.CreateVehicleRequest;
 import com.deego.fleet_service.dto.DelayResponse;
+import com.deego.fleet_service.dto.DelaySummaryResponse;
+import com.deego.fleet_service.dto.VanLoadResponse;
 import com.deego.fleet_service.dto.LocationRequest;
 import com.deego.fleet_service.dto.LocationResponse;
 import com.deego.fleet_service.dto.RelocateCourierRequest;
@@ -13,6 +15,7 @@ import com.deego.fleet_service.dto.StartShiftRequest;
 import com.deego.fleet_service.dto.VehicleResponse;
 import com.deego.fleet_service.service.FleetService;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -79,6 +82,16 @@ public class FleetController {
         return fleetService.location(id);
     }
 
+    @GetMapping("/couriers/{id}/trail")
+    public List<LocationResponse> trail(@PathVariable Long id) {
+        return fleetService.trail(id);
+    }
+
+    @GetMapping("/couriers/{id}/load")
+    public VanLoadResponse vanLoad(@PathVariable Long id) {
+        return fleetService.vanLoad(id);
+    }
+
     @PostMapping("/delays")
     public DelayResponse reportDelay(
             @Valid @RequestBody ReportDelayRequest request,
@@ -105,6 +118,16 @@ public class FleetController {
             @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long callerBranch,
             @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
         return fleetService.delays(vehicleId, branchId, teamRole, callerBranch, organizationId);
+    }
+
+    @GetMapping("/delay-summary")
+    public DelaySummaryResponse delaySummary(
+            @RequestParam LocalDate day,
+            @RequestParam(required = false) Long branchId,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long callerBranch,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
+        return fleetService.delaySummary(day, branchId, teamRole, callerBranch, organizationId);
     }
 
     @PostMapping("/delays/{id}/clear")

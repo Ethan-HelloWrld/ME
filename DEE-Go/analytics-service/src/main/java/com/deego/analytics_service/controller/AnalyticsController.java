@@ -1,6 +1,7 @@
 package com.deego.analytics_service.controller;
 
 import com.deego.analytics_service.dto.DayReportResponse;
+import com.deego.analytics_service.dto.DerivedDayResponse;
 import com.deego.analytics_service.dto.RecordDayRequest;
 import com.deego.analytics_service.service.AnalyticsService;
 import jakarta.validation.Valid;
@@ -30,5 +31,10 @@ public class AnalyticsController {
     @GetMapping("/{day}")
     public DayReportResponse report(@PathVariable LocalDate day) {
         return analyticsService.report(day);
+    }
+
+    @GetMapping("/{day}/derived")
+    public DerivedDayResponse derived(@PathVariable LocalDate day) {
+        return analyticsService.derived(day);
     }
 }

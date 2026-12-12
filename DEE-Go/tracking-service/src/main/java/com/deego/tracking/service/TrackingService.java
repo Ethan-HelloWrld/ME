@@ -2,6 +2,7 @@ package com.deego.tracking.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.deego.tracking.client.NotificationClient;
+import com.deego.tracking.client.RoutingClient;
 import com.deego.tracking.client.ShipmentClient;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -11,6 +12,8 @@ import com.deego.tracking.dto.TrackingEventResponse;
 import com.deego.tracking.mapper.TrackingEventMapper;
 import feign.FeignException;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -37,15 +40,18 @@ public class TrackingService {
     private final TrackingEventMapper eventMapper;
     private final ShipmentClient shipmentClient;
     private final NotificationClient notificationClient;
+    private final RoutingClient routingClient;
     private final ObjectMapper objectMapper;
 
     public TrackingService(TrackingEventMapper eventMapper,
                            ShipmentClient shipmentClient,
                            NotificationClient notificationClient,
+                           RoutingClient routingClient,
                            ObjectMapper objectMapper) {
         this.eventMapper = eventMapper;
         this.shipmentClient = shipmentClient;
         this.notificationClient = notificationClient;
+        this.routingClient = routingClient;
         this.objectMapper = objectMapper;
     }
 
@@ -55,6 +61,8 @@ public class TrackingService {
         if (!TYPES.contains(type)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid eventType");
         }
+        String failureReason = cleanFailureReason(type, req.getFailureReason());
+        String mediaRef = cleanMediaRef(req.getMediaRef());
         rejectIfClosed(req.getTrackingNo().trim());
 
         TrackingEvent event = new TrackingEvent();
@@ -65,31 +73,78 @@ public class TrackingService {
         event.setActorId(req.getActorId());
         event.setLat(req.getLat());
         event.setLng(req.getLng());
-        event.setFailureReason(req.getFailureReason());
-        event.setMediaRef(req.getMediaRef());
+        event.setFailureReason(failureReason);
+        event.setMediaRef(mediaRef);
         event.setPayloadJson(req.getPayloadJson());
         event.setCreatedAt(LocalDateTime.now());
 
         eventMapper.insert(event);
-        syncShipmentStatus(event.getTrackingNo(), type);
-        notifyScan(event.getTrackingNo(), type);
+        syncShipmentStatus(event);
+        notifyScan(event);
+        markStop(event);
         return toResponse(event);
     }
 
-    private void notifyScan(String trackingNo, String eventType) {
+    private String cleanFailureReason(String type, String reason) {
+        if (!"FAILED".equals(type)) {
+            return reason == null || reason.isBlank() ? null : reason.trim();
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A failed delivery needs a reason");
+        }
+        String cleaned = reason.trim();
+        if (cleaned.length() > 64) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Failure reason is too long");
+        }
+        return cleaned;
+    }
+
+    private String cleanMediaRef(String mediaRef) {
+        if (mediaRef == null || mediaRef.isBlank()) {
+            return null;
+        }
+        String cleaned = mediaRef.trim();
+        if (cleaned.length() > 512) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Media reference is too long");
+        }
+        return cleaned;
+    }
+
+    private void notifyScan(TrackingEvent event) {
         try {
-            String payload = objectMapper.writeValueAsString(Map.of(
-                    "trackingNo", trackingNo,
-                    "eventType", eventType));
+            Map<String, Object> body = new HashMap<>();
+            body.put("trackingNo", event.getTrackingNo());
+            body.put("eventType", event.getEventType());
+            if (event.getFailureReason() != null) {
+                body.put("failureReason", event.getFailureReason());
+            }
+            if (event.getMediaRef() != null) {
+                body.put("mediaRef", event.getMediaRef());
+            }
+            String payload = objectMapper.writeValueAsString(body);
             notificationClient.record(Map.of(
                     "channel", "WS",
-                    "target", trackingNo,
-                    "templateKey", "SCAN_" + eventType,
+                    "target", event.getTrackingNo(),
+                    "templateKey", "SCAN_" + event.getEventType(),
                     "payloadJson", payload));
         } catch (JsonProcessingException ex) {
-            log.warn("Could not build notification for {}: {}", trackingNo, ex.toString());
+            log.warn("Could not build notification for {}: {}", event.getTrackingNo(), ex.toString());
         } catch (Exception ex) {
-            log.warn("Could not notify for {} {}: {}", trackingNo, eventType, ex.toString());
+            log.warn("Could not notify for {} {}: {}", event.getTrackingNo(), event.getEventType(), ex.toString());
+        }
+    }
+
+    private void markStop(TrackingEvent event) {
+        if (!"DELIVERED".equals(event.getEventType()) && !"FAILED".equals(event.getEventType())) {
+            return;
+        }
+        try {
+            Map<String, String> body = new HashMap<>();
+            body.put("trackingNo", event.getTrackingNo());
+            body.put("arrivedAt", event.getOccurredAt().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
+            routingClient.markActual(body);
+        } catch (Exception ex) {
+            log.warn("Could not stamp the stop for {}: {}", event.getTrackingNo(), ex.toString());
         }
     }
 
@@ -109,15 +164,18 @@ public class TrackingService {
         }
     }
 
-    private void syncShipmentStatus(String trackingNo, String eventType) {
-        String shipmentStatus = toShipmentStatus(eventType);
+    private void syncShipmentStatus(TrackingEvent event) {
+        String shipmentStatus = toShipmentStatus(event.getEventType());
         if (shipmentStatus == null) {
             return;
         }
         try {
-            shipmentClient.updateStatus(trackingNo, Map.of("status", shipmentStatus));
+            Map<String, String> body = new HashMap<>();
+            body.put("status", shipmentStatus);
+            body.put("occurredAt", event.getOccurredAt().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
+            shipmentClient.updateStatus(event.getTrackingNo(), body);
         } catch (Exception ex) {
-            log.warn("Could not update shipment {} to {}: {}", trackingNo, shipmentStatus, ex.toString());
+            log.warn("Could not update shipment {} to {}: {}", event.getTrackingNo(), shipmentStatus, ex.toString());
         }
     }
 

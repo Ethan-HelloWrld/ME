@@ -165,7 +165,8 @@ services:
       # address as a system property. Remove this when discovery is on.
       SHIPMENT_SERVICE_URL: http://shipment-service:8082
       NOTIFICATION_SERVICE_URL: http://notification-service:8087
-      JAVA_TOOL_OPTIONS: "-Xmx192m -XX:ActiveProcessorCount=2 -Dspring.cloud.openfeign.client.config.shipment-service.url=http://shipment-service:8082 -Dspring.cloud.openfeign.client.config.notification-service.url=http://notification-service:8087"
+      ROUTING_SERVICE_URL: http://routing-service:8086
+      JAVA_TOOL_OPTIONS: "-Xmx192m -XX:ActiveProcessorCount=2 -Dspring.cloud.openfeign.client.config.shipment-service.url=http://shipment-service:8082 -Dspring.cloud.openfeign.client.config.notification-service.url=http://notification-service:8087 -Dspring.cloud.openfeign.client.config.routing-service.url=http://routing-service:8086"
     ports:
       - "127.0.0.1:8083:8083"
 
@@ -195,6 +196,7 @@ services:
       DB_URL: "jdbc:mysql://mysql:3306/fleet_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
       SPRING_DATA_REDIS_HOST: redis
       AI_AGENT_SERVICE_URL: http://ai-agent-service:8088
+      ROUTING_SERVICE_URL: http://routing-service:8086
     depends_on:
       mysql:
         condition: service_healthy
@@ -264,6 +266,10 @@ services:
       <<: *db-env
       PORT: 8089
       DB_URL: "jdbc:mysql://mysql:3306/analytics_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+      SHIPMENT_SERVICE_URL: http://shipment-service:8082
+      FLEET_SERVICE_URL: http://fleet-service:8085
+      ROUTING_SERVICE_URL: http://routing-service:8086
+      WAREHOUSE_SERVICE_URL: http://warehouse-service:8084
     ports:
       - "127.0.0.1:8089:8089"
 

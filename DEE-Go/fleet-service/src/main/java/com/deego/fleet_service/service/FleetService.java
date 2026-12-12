@@ -3,12 +3,15 @@ package com.deego.fleet_service.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.deego.fleet_service.domain.Courier;
 import com.deego.fleet_service.domain.DelayIncident;
+import com.deego.fleet_service.domain.LocationPoint;
 import com.deego.fleet_service.domain.Shift;
 import com.deego.fleet_service.domain.Vehicle;
 import com.deego.fleet_service.dto.CourierResponse;
 import com.deego.fleet_service.dto.CreateCourierRequest;
 import com.deego.fleet_service.dto.CreateVehicleRequest;
 import com.deego.fleet_service.dto.DelayResponse;
+import com.deego.fleet_service.dto.DelaySummaryResponse;
+import com.deego.fleet_service.dto.VanLoadResponse;
 import com.deego.fleet_service.dto.LocationRequest;
 import com.deego.fleet_service.dto.LocationResponse;
 import com.deego.fleet_service.dto.ReportDelayRequest;
@@ -17,18 +20,26 @@ import com.deego.fleet_service.dto.StartShiftRequest;
 import com.deego.fleet_service.dto.VehicleResponse;
 import com.deego.fleet_service.mapper.CourierMapper;
 import com.deego.fleet_service.mapper.DelayIncidentMapper;
+import com.deego.fleet_service.mapper.LocationPointMapper;
 import com.deego.fleet_service.mapper.ShiftMapper;
 import com.deego.fleet_service.mapper.VehicleMapper;
 import com.deego.fleet_service.security.BranchScope;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -46,27 +57,33 @@ public class FleetService {
     private final VehicleMapper vehicleMapper;
     private final ShiftMapper shiftMapper;
     private final DelayIncidentMapper delayIncidentMapper;
+    private final LocationPointMapper locationPointMapper;
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
     private final RestClient http;
     private final String aiAgentUrl;
+    private final String routingUrl;
 
     public FleetService(CourierMapper courierMapper,
             VehicleMapper vehicleMapper,
             ShiftMapper shiftMapper,
             DelayIncidentMapper delayIncidentMapper,
+            LocationPointMapper locationPointMapper,
             StringRedisTemplate redis,
             ObjectMapper objectMapper,
             RestClient.Builder restClientBuilder,
-            @Value("${ai-agent.service-url:http://localhost:8088}") String aiAgentUrl) {
+            @Value("${ai-agent.service-url:http://localhost:8088}") String aiAgentUrl,
+            @Value("${routing.service-url:http://localhost:8086}") String routingUrl) {
         this.courierMapper = courierMapper;
         this.vehicleMapper = vehicleMapper;
         this.shiftMapper = shiftMapper;
         this.delayIncidentMapper = delayIncidentMapper;
+        this.locationPointMapper = locationPointMapper;
         this.redis = redis;
         this.objectMapper = objectMapper;
         this.http = restClientBuilder.build();
         this.aiAgentUrl = aiAgentUrl;
+        this.routingUrl = routingUrl;
     }
 
     @Transactional
@@ -178,10 +195,18 @@ public class FleetService {
         if (courierMapper.selectById(courierId) == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown courier");
         }
-        if (activeShift(courierId) == null) {
+        Shift shift = activeShift(courierId);
+        if (shift == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Courier is not on a shift");
         }
         LocalDateTime recordedAt = LocalDateTime.now();
+        LocationPoint point = new LocationPoint();
+        point.setCourierId(courierId);
+        point.setShiftId(shift.getId());
+        point.setLng(request.getLng());
+        point.setLat(request.getLat());
+        point.setRecordedAt(recordedAt);
+        locationPointMapper.insert(point);
         String json = "{\"lng\":" + request.getLng().toPlainString()
                 + ",\"lat\":" + request.getLat().toPlainString()
                 + ",\"recordedAt\":\"" + recordedAt + "\"}";
@@ -326,7 +351,9 @@ public class FleetService {
         if (incident.getClearedAt() != null) {
             return toDelay(incident);
         }
-        incident.setClearedAt(LocalDateTime.now());
+        LocalDateTime clearedAt = LocalDateTime.now();
+        incident.setClearedAt(clearedAt);
+        incident.setDurationMinutes(minutesBetween(incident.getStartedAt(), clearedAt));
         delayIncidentMapper.updateById(incident);
         Vehicle vehicle = vehicleMapper.selectById(incident.getVehicleId());
         if (vehicle != null && "BROKEN".equals(vehicle.getStatus())) {
@@ -393,6 +420,7 @@ public class FleetService {
         response.setDetail(incident.getDetail());
         response.setStartedAt(incident.getStartedAt());
         response.setClearedAt(incident.getClearedAt());
+        response.setDurationMinutes(incident.getDurationMinutes());
         response.setVehicleStatus(vehicle == null ? null : vehicle.getStatus());
         return response;
     }
@@ -405,6 +433,149 @@ public class FleetService {
                         .orderByDesc(Shift::getId)
                         .last("LIMIT 1"));
         return shifts.isEmpty() ? null : shifts.get(0);
+    }
+
+    public List<LocationResponse> trail(Long courierId) {
+        if (courierMapper.selectById(courierId) == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown courier");
+        }
+        Shift shift = activeShift(courierId);
+        if (shift == null) {
+            List<Shift> shifts = shiftMapper.selectList(
+                    new LambdaQueryWrapper<Shift>()
+                            .eq(Shift::getCourierId, courierId)
+                            .orderByDesc(Shift::getId)
+                            .last("LIMIT 1"));
+            shift = shifts.isEmpty() ? null : shifts.get(0);
+        }
+        if (shift == null) {
+            return List.of();
+        }
+        List<LocationPoint> points = locationPointMapper.selectList(
+                new LambdaQueryWrapper<LocationPoint>()
+                        .eq(LocationPoint::getShiftId, shift.getId())
+                        .orderByAsc(LocationPoint::getRecordedAt)
+                        .orderByAsc(LocationPoint::getId));
+        List<LocationResponse> responses = new ArrayList<>();
+        for (LocationPoint point : points) {
+            LocationResponse response = new LocationResponse();
+            response.setCourierId(courierId);
+            response.setLng(point.getLng());
+            response.setLat(point.getLat());
+            response.setRecordedAt(point.getRecordedAt());
+            responses.add(response);
+        }
+        return responses;
+    }
+
+    public VanLoadResponse vanLoad(Long courierId) {
+        Courier courier = courierMapper.selectById(courierId);
+        if (courier == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown courier");
+        }
+        LocalDate today = LocalDate.now();
+        VanLoadResponse response = new VanLoadResponse();
+        response.setCourierId(courierId);
+        response.setServiceDate(today);
+        Shift shift = activeShift(courierId);
+        if (shift != null) {
+            response.setVehicleId(shift.getVehicleId());
+            Vehicle vehicle = vehicleMapper.selectById(shift.getVehicleId());
+            if (vehicle != null) {
+                response.setCapacity(vehicle.getCapacity());
+            }
+        }
+        try {
+            Map<String, Object> body = http.get()
+                    .uri(routingUrl + "/routes/load?courierId=" + courierId + "&serviceDate=" + today)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<Map<String, Object>>() {
+                    });
+            if (body != null) {
+                response.setStopCount(number(body.get("stopCount")));
+                response.setPendingStops(number(body.get("pendingStops")));
+                response.setDoneStops(number(body.get("doneStops")));
+                response.setSkippedStops(number(body.get("skippedStops")));
+                if (body.get("weightKg") instanceof Number weight) {
+                    response.setWeightKg(BigDecimal.valueOf(weight.doubleValue()));
+                }
+            }
+        } catch (RuntimeException ex) {
+            log.warn("Could not read the route load for courier {}: {}", courierId, ex.toString());
+        }
+        return response;
+    }
+
+    public DelaySummaryResponse delaySummary(LocalDate day, Long requestedBranch, String teamRole,
+            Long callerBranch, Long callerOrg) {
+        if (day == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Day is required");
+        }
+        Long branchId = null;
+        boolean scoped = teamRole != null && !teamRole.isBlank();
+        if (scoped) {
+            branchId = BranchScope.readBranch(teamRole, callerBranch, requestedBranch);
+        }
+        DelaySummaryResponse summary = new DelaySummaryResponse();
+        summary.setDay(day);
+        Map<String, DelaySummaryResponse.ReasonCount> reasons = new LinkedHashMap<>();
+        LocalDateTime now = LocalDateTime.now();
+        for (DelayIncident incident : delayIncidentMapper.selectList(new LambdaQueryWrapper<>())) {
+            if (incident.getStartedAt() == null || !incident.getStartedAt().toLocalDate().equals(day)) {
+                continue;
+            }
+            if (scoped && (branchId == null || !branchId.equals(incident.getBranchId()))) {
+                continue;
+            }
+            if (scoped && callerOrg != null && incident.getOrganizationId() != null
+                    && !callerOrg.equals(incident.getOrganizationId())) {
+                continue;
+            }
+            int minutes = incident.getDurationMinutes() != null
+                    ? incident.getDurationMinutes()
+                    : minutesBetween(incident.getStartedAt(), now);
+            summary.setIncidents(summary.getIncidents() + 1);
+            summary.setMinutes(summary.getMinutes() + minutes);
+            DelaySummaryResponse.ReasonCount reason = reasons.computeIfAbsent(incident.getReason(), key -> {
+                DelaySummaryResponse.ReasonCount row = new DelaySummaryResponse.ReasonCount();
+                row.setReason(key);
+                return row;
+            });
+            reason.setCount(reason.getCount() + 1);
+            reason.setMinutes(reason.getMinutes() + minutes);
+        }
+        summary.setReasons(new ArrayList<>(reasons.values()));
+        Set<Long> couriers = new LinkedHashSet<>();
+        for (Shift shift : shiftMapper.selectList(new LambdaQueryWrapper<>())) {
+            if (shift.getStartedAt() == null || !shift.getStartedAt().toLocalDate().equals(day)) {
+                continue;
+            }
+            if (scoped) {
+                Courier courier = courierMapper.selectById(shift.getCourierId());
+                if (courier == null || branchId == null || !branchId.equals(courier.getBranchId())) {
+                    continue;
+                }
+                if (callerOrg != null && courier.getOrganizationId() != null
+                        && !callerOrg.equals(courier.getOrganizationId())) {
+                    continue;
+                }
+            }
+            couriers.add(shift.getCourierId());
+        }
+        summary.setActiveCouriers(couriers.size());
+        return summary;
+    }
+
+    private int minutesBetween(LocalDateTime start, LocalDateTime end) {
+        if (start == null || end == null || end.isBefore(start)) {
+            return 0;
+        }
+        long minutes = Duration.between(start, end).toMinutes();
+        return minutes > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) minutes;
+    }
+
+    private int number(Object value) {
+        return value instanceof Number counted ? counted.intValue() : 0;
     }
 
     private String locationKey(Long courierId) {

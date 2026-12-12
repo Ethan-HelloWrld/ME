@@ -3,6 +3,7 @@ package com.deego.warehouse_service.controller;
 import com.deego.warehouse_service.dto.ArriveRequest;
 import com.deego.warehouse_service.dto.ArriveResponse;
 import com.deego.warehouse_service.dto.BacklogResponse;
+import com.deego.warehouse_service.dto.FlowResponse;
 import com.deego.warehouse_service.dto.OpenWarehouseRequest;
 import com.deego.warehouse_service.dto.ParcelResponse;
 import com.deego.warehouse_service.dto.SortRequest;
@@ -10,6 +11,7 @@ import com.deego.warehouse_service.dto.SortResponse;
 import com.deego.warehouse_service.dto.WarehouseResponse;
 import com.deego.warehouse_service.service.WarehouseService;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -80,5 +82,15 @@ public class WarehouseController {
             @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
             @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
         return warehouseService.backlog(warehouseId, teamRole, branchId, organizationId);
+    }
+
+    @GetMapping("/flow")
+    public FlowResponse flow(
+            @RequestParam LocalDate day,
+            @RequestParam(required = false) Long warehouseId,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
+        return warehouseService.flow(day, warehouseId, teamRole, branchId, organizationId);
     }
 }

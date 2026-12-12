@@ -3,9 +3,11 @@ package com.deego.shipment.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.deego.shipment.domain.Shipment;
 import com.deego.shipment.dto.CreateShipmentRequest;
+import com.deego.shipment.dto.DaySummaryResponse;
 import com.deego.shipment.dto.ShipmentResponse;
 import com.deego.shipment.mapper.ShipmentMapper;
 import com.deego.shipment.security.BranchScope;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -103,12 +105,50 @@ public class ShipmentService {
 
     @Transactional
     public ShipmentResponse cancel(String trackingNo, Long callerOrganizationId, String teamRole, Long callerBranch) {
-        return updateStatus(trackingNo, "CANCELLED", callerOrganizationId, teamRole, callerBranch);
+        return updateStatus(trackingNo, "CANCELLED", null, callerOrganizationId, teamRole, callerBranch);
+    }
+
+    public DaySummaryResponse summary(LocalDate day, Long requestedBranch, String teamRole,
+            Long callerBranch, Long callerOrg) {
+        if (day == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Day is required");
+        }
+        Long branchId = null;
+        boolean scoped = teamRole != null && !teamRole.isBlank();
+        if (scoped) {
+            branchId = BranchScope.readBranch(teamRole, callerBranch, requestedBranch);
+        }
+        LocalDateTime now = LocalDateTime.now();
+        DaySummaryResponse summary = new DaySummaryResponse();
+        summary.setDay(day);
+        for (Shipment shipment : shipmentMapper.selectList(new LambdaQueryWrapper<>())) {
+            if (scoped && (branchId == null || !branchId.equals(shipment.getBranchId()))) {
+                continue;
+            }
+            if (scoped && callerOrg != null && !callerOrg.equals(shipment.getOrganizationId())) {
+                continue;
+            }
+            if ("DELIVERED".equals(shipment.getStatus()) && onDay(shipment.getDeliveredAt(), day)) {
+                summary.setDelivered(summary.getDelivered() + 1);
+                if (shipment.getPromisedEnd() != null
+                        && !shipment.getDeliveredAt().isAfter(shipment.getPromisedEnd())) {
+                    summary.setOnTime(summary.getOnTime() + 1);
+                }
+            }
+            if ("FAILED".equals(shipment.getStatus()) && onDay(shipment.getDeliveredAt(), day)) {
+                summary.setFailed(summary.getFailed() + 1);
+            }
+            if (isLate(shipment, day, now)) {
+                summary.setLate(summary.getLate() + 1);
+                summary.getLateTrackingNos().add(shipment.getTrackingNo());
+            }
+        }
+        return summary;
     }
 
     @Transactional
-    public ShipmentResponse updateStatus(String trackingNo, String status, Long callerOrganizationId,
-            String teamRole, Long callerBranch) {
+    public ShipmentResponse updateStatus(String trackingNo, String status, LocalDateTime occurredAt,
+            Long callerOrganizationId, String teamRole, Long callerBranch) {
         if (status == null || status.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid status");
         }
@@ -131,6 +171,9 @@ public class ShipmentService {
         }
         shipment.setStatus(next);
         shipment.setUpdatedAt(LocalDateTime.now());
+        if (("DELIVERED".equals(next) || "FAILED".equals(next)) && shipment.getDeliveredAt() == null) {
+            shipment.setDeliveredAt(occurredAt != null ? occurredAt : LocalDateTime.now());
+        }
         shipmentMapper.updateById(shipment);
         return toResponse(shipment);
     }
@@ -172,6 +215,24 @@ public class ShipmentService {
         r.setCurrentEta(s.getCurrentEta());
         r.setLabelUrl(s.getLabelUrl());
         r.setCreatedAt(s.getCreatedAt());
+        r.setDeliveredAt(s.getDeliveredAt());
         return r;
+    }
+
+    private boolean onDay(LocalDateTime time, LocalDate day) {
+        return time != null && time.toLocalDate().equals(day);
+    }
+
+    private boolean isLate(Shipment shipment, LocalDate day, LocalDateTime now) {
+        if (shipment.getPromisedEnd() == null || !shipment.getPromisedEnd().toLocalDate().equals(day)) {
+            return false;
+        }
+        if ("CANCELLED".equals(shipment.getStatus())) {
+            return false;
+        }
+        if (shipment.getDeliveredAt() != null) {
+            return shipment.getDeliveredAt().isAfter(shipment.getPromisedEnd());
+        }
+        return shipment.getPromisedEnd().isBefore(now);
     }
 }

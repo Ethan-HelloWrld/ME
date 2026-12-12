@@ -8,6 +8,7 @@ import com.deego.warehouse_service.domain.Warehouse;
 import com.deego.warehouse_service.dto.ArriveRequest;
 import com.deego.warehouse_service.dto.ArriveResponse;
 import com.deego.warehouse_service.dto.BacklogResponse;
+import com.deego.warehouse_service.dto.FlowResponse;
 import com.deego.warehouse_service.dto.OpenWarehouseRequest;
 import com.deego.warehouse_service.dto.ParcelResponse;
 import com.deego.warehouse_service.dto.SortRequest;
@@ -17,6 +18,8 @@ import com.deego.warehouse_service.mapper.DockScanMapper;
 import com.deego.warehouse_service.mapper.SortAssignmentMapper;
 import com.deego.warehouse_service.mapper.WarehouseMapper;
 import com.deego.warehouse_service.security.BranchScope;
+import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -169,11 +172,96 @@ public class WarehouseService {
         ParcelResponse response = new ParcelResponse();
         response.setTrackingNo(trackingNo);
         response.setArrived(true);
+        response.setArrivedAt(scan.getScannedAt());
         if (assignment != null) {
             response.setRouteCode(assignment.getRouteCode());
             response.setWaveCode(assignment.getWaveCode());
+            response.setSortedAt(assignment.getSortedAt());
+            response.setDwellMinutes(minutesBetween(scan.getScannedAt(), assignment.getSortedAt()));
         }
         return response;
+    }
+
+    public FlowResponse flow(LocalDate day, Long warehouseId, String teamRole, Long callerBranch, Long callerOrg) {
+        if (day == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Day is required");
+        }
+        if (warehouseId != null) {
+            Warehouse warehouse = requireWarehouse(warehouseId);
+            assertSameOrganization(callerOrg, warehouse.getOrganizationId());
+            BranchScope.checkRead(teamRole, callerBranch, warehouse.getBranchId());
+        }
+        FlowResponse response = new FlowResponse();
+        response.setDay(day);
+        response.setWarehouseId(warehouseId);
+        List<DockScan> scans = dockScanMapper.selectList(new LambdaQueryWrapper<>());
+        List<SortAssignment> sorts = sortAssignmentMapper.selectList(new LambdaQueryWrapper<>());
+        Set<String> arrived = new HashSet<>();
+        Set<String> sorted = new HashSet<>();
+        int dwellTotal = 0;
+        int dwellCount = 0;
+        for (DockScan scan : scans) {
+            if (!includeDock(scan.getWarehouseId(), warehouseId, teamRole, callerBranch, callerOrg)) {
+                continue;
+            }
+            arrived.add(scan.getTrackingNo());
+            if (scan.getScannedAt() != null && scan.getScannedAt().toLocalDate().equals(day)) {
+                response.setArrived(response.getArrived() + 1);
+            }
+        }
+        for (SortAssignment assignment : sorts) {
+            if (!includeDock(assignment.getWarehouseId(), warehouseId, teamRole, callerBranch, callerOrg)) {
+                continue;
+            }
+            sorted.add(assignment.getTrackingNo());
+            if (assignment.getSortedAt() == null || !assignment.getSortedAt().toLocalDate().equals(day)) {
+                continue;
+            }
+            response.setSorted(response.getSorted() + 1);
+            DockScan scan = latestScan(assignment.getTrackingNo());
+            if (scan != null) {
+                dwellTotal += minutesBetween(scan.getScannedAt(), assignment.getSortedAt());
+                dwellCount++;
+            }
+        }
+        int waiting = 0;
+        for (String trackingNo : arrived) {
+            if (!sorted.contains(trackingNo)) {
+                waiting++;
+            }
+        }
+        response.setWaiting(waiting);
+        response.setAverageDwellMinutes(dwellCount == 0 ? 0 : dwellTotal / dwellCount);
+        return response;
+    }
+
+    private boolean includeDock(Long dockId, Long requestedId, String teamRole, Long callerBranch, Long callerOrg) {
+        if (requestedId != null && !requestedId.equals(dockId)) {
+            return false;
+        }
+        if (teamRole == null || teamRole.isBlank()) {
+            return true;
+        }
+        Warehouse warehouse = warehouseMapper.selectById(dockId);
+        if (warehouse == null) {
+            return false;
+        }
+        if (callerOrg != null && warehouse.getOrganizationId() != null
+                && !callerOrg.equals(warehouse.getOrganizationId())) {
+            return false;
+        }
+        if (warehouse.getBranchId() == null || "OWNER".equals(teamRole.trim().toUpperCase())) {
+            return true;
+        }
+        return warehouse.getBranchId().equals(callerBranch);
+    }
+
+    private int minutesBetween(LocalDateTime start, LocalDateTime end) {
+        if (start == null || end == null || end.isBefore(start)) {
+            return 0;
+        }
+        long minutes = Duration.between(start, end).toMinutes();
+        return minutes > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) minutes;
     }
 
     public BacklogResponse backlog(Long warehouseId, String teamRole, Long callerBranch, Long callerOrg) {

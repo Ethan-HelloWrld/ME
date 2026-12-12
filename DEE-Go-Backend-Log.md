@@ -128,6 +128,18 @@ An invite response has `id`, `organizationId`, `branchId`, `teamId`, `email`, `f
 
 **How to use it.** Register the owner. Post a branch with the manager's name and email. The manager claims with the code from the mail and a password. The owner, or that manager, invites staff and couriers the same way. Read `GET .../accounts` to see who has claimed. Post deactivate when a staff member or courier should lose the login. To move a manager, post the destination branch and the staff member who will manage the branch they are leaving. To delete a branch, post `DEACTIVATE` or `MOVE`. `MOVE` names a destination for every seated account. The main branch is not deleted. After a move, that person logs in again.
 
+### Plans
+
+A new organization is stored as `SMALL`. Login and register return that value as `plan`. The intended limits are below. No call checks them, and there is no payment step.
+
+| Plan | Intended limits |
+|---|---|
+| `SMALL` | Book a parcel, open the label path, and track it. |
+| `GROWING` | Those, plus opening a branch, inviting people, posting a day report, and sending customer email. |
+| `LARGER` | Those, plus registering a webhook. |
+
+Bulk create, the partner API, and rate limits are not part of this table. They are not built.
+
 ---
 
 ## Parcels
@@ -369,11 +381,32 @@ Through the gateway, put `/api` in front of each path, and `/api/ai` in front of
 
 ---
 
+## What the day shows
+
+These reads are filled by the scans, the shift, and the dock. The stored day report from `POST /analytics/days` is unchanged. `GET /analytics/days/{day}/derived` asks the other services and does not replace that stored row.
+
+| Call | What it returns |
+|---|---|
+| `GET /shipments/summary?day=` | Delivered, on time, failed, and late for that date. Late means the promise fell on that day and the delivery was after it, or the window has passed and the parcel is still open. A cancelled parcel is not late. `deliveredAt` is set when a `DELIVERED` or `FAILED` scan is stored. |
+| `POST /tracking/events` with `FAILED` | Needs `failureReason` (at most 64 characters). Optional `mediaRef`. Both are on the event and in the in-app scan message. |
+| `GET /fleet/couriers/{id}/trail` | Each position stored during the shift, oldest first. The latest point is still `GET .../location`. |
+| `GET /fleet/delay-summary?day=` | How many delays started that day, the minutes they lasted, and the same split by reason. Clearing a delay stores `durationMinutes`. |
+| `GET /warehouse/parcels/{trackingNo}` | `arrivedAt`, `sortedAt`, and `dwellMinutes` from arrival to sort. |
+| `GET /warehouse/flow?day=` | Arrivals, sorts, parcels still waiting, and the average wait. Optional `warehouseId`. |
+| `GET /routes/load?courierId=&serviceDate=` | Pending, done, and skipped stops, plus the parcels' weight. A `DELIVERED` or `FAILED` scan marks the matching stop done and stores the arrival time. |
+| `GET /fleet/couriers/{id}/load` | That weight and stop count beside the van's capacity for the courier's open shift. |
+| `GET /routes/summary?day=` | Stops marked done that day. |
+
+Through the gateway, put `/api` in front of the path. Chat's "late today" uses the parcel summary when that count is above zero. Otherwise it still reads the stored day report, which is what the existing checks expect.
+
+---
+
 ## Not built yet
 
 - Turning a deactivated account back on is not built.
 - Public register is not limited to owners. Login is not blocked on an unverified email.
-- Plan names Small, Growing, and Larger are stored and not enforced.
+- Plan limits are written and not enforced. There is no payment step.
+- One container runs each service. The gateway uses a fixed address, and service calls use one URL. Load balancing across copies is not built.
 - `/partner/v1`, label PDF bytes, road geometry, a model inside chat, RocketMQ, and the frontend are not built.
-- Analytics does not add up the other databases.
+- `POST /analytics/days` still stores the numbers the caller sends. The derived read is separate.
 - Direct calls to ports 8082–8090 do not check the token. The gateway does.

@@ -1,10 +1,12 @@
 package com.deego.shipment.controller;
 
 import com.deego.shipment.dto.CreateShipmentRequest;
+import com.deego.shipment.dto.DaySummaryResponse;
 import com.deego.shipment.dto.ShipmentResponse;
 import com.deego.shipment.service.ShipmentService;
 import com.deego.shipment.dto.UpdateStatusRequest;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -47,6 +49,16 @@ public class ShipmentController {
         return shipmentService.list(branchId, teamRole, callerBranch, organizationId);
     }
 
+    @GetMapping("/summary")
+    public DaySummaryResponse summary(
+            @RequestParam LocalDate day,
+            @RequestParam(required = false) Long branchId,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long callerBranch,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
+        return shipmentService.summary(day, branchId, teamRole, callerBranch, organizationId);
+    }
+
     @GetMapping("/{trackingNo}")
     public ShipmentResponse get(
             @PathVariable String trackingNo,
@@ -72,7 +84,8 @@ public class ShipmentController {
             @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
             @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
             @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
-        return shipmentService.updateStatus(trackingNo, request.getStatus(), organizationId, teamRole, branchId);
+        return shipmentService.updateStatus(
+                trackingNo, request.getStatus(), request.getOccurredAt(), organizationId, teamRole, branchId);
     }
 
     @PostMapping("/{trackingNo}/cancel")

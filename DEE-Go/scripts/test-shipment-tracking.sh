@@ -201,7 +201,7 @@ if [ "$HTTP_CODE" != "200" ]; then
   exit 1
 fi
 FAILED_NO="$(printf '%s' "$HTTP_BODY" | json_get trackingNo)"
-http POST "$TRACK_URL/tracking/events" "{\"trackingNo\":\"$FAILED_NO\",\"eventType\":\"FAILED\",\"actorType\":\"COURIER\",\"actorId\":1}"
+http POST "$TRACK_URL/tracking/events" "{\"trackingNo\":\"$FAILED_NO\",\"eventType\":\"FAILED\",\"actorType\":\"COURIER\",\"actorId\":1,\"failureReason\":\"NOBODY_HOME\"}"
 if [ "$HTTP_CODE" != "200" ]; then
   echo "FAIL fail scan HTTP $HTTP_CODE $HTTP_BODY"
   exit 1
