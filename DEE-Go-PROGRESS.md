@@ -43,7 +43,7 @@ These calls exist on the service ports. The gateway does not check a token yet, 
 | Screen idea | Call |
 |---|---|
 | Register and log in | `POST /auth/register`, `POST /auth/login` on 8081. The reply has `accessToken`, `userId`, `email`, `role`, `organizationId`, `plan`. |
-| Book a parcel and open it | `POST /shipments`, `GET /shipments/{trackingNo}` on 8082. The label URL is a stub path, not a PDF. |
+| Book a parcel and open it | `POST /shipments`, `GET /shipments/{trackingNo}` on 8082. `GET /labels/{trackingNo}.pdf` returns the page. |
 | Scan history | `POST /tracking/events`, `GET /tracking/{trackingNo}` on 8083. A scan also moves the shipment status. |
 | Dock and sort | `POST /warehouse`, `/warehouse/arrivals`, `/warehouse/sorts`, plus parcel and backlog reads on 8084. |
 | Today's route and the map line | `POST /routes`, `GET /routes/{id}/map` on 8086. The line is a computed stand-in, not road geometry. |
@@ -66,7 +66,7 @@ These calls exist on the service ports. The gateway does not check a token yet, 
 - Forgot password, logout, and refresh are not built. `refresh_token` exists in the user schema and is unused.
 - Chat does not answer "which courier has the most stops left" or a weekly on-time summary.
 - Plan names Small / Growing / Larger are stored and not enforced. `/partner/v1` is not built.
-- The label is not a PDF. The map line is not a road. Analytics does not add up the other databases. A model call does not sit inside `understand()` yet.
+- The map line is not a road. Analytics does not add up the other databases. A model call inside `understand()` is written and still needs a rebuild before it is checked.
 
 ## Code quality — processes that should close
 
@@ -107,9 +107,9 @@ We will add to this list as we go. Order is not a promise of the next slice.
 - Stop times, failure reasons, delay minutes, the shift trail, dock wait, and van load. `test-shipment-tracking.sh`, `test-operations.sh`, and `test-chat.sh` passed after the rebuild on 2026-12-12. The full suite has not been re-run.
 - Activity log. Written and compiled. Rebuild the gateway, the account service, shipment, tracking, routing, fleet, warehouse, and the AI service, then run `test-activity.sh`.
 - Ready and held bookings. `test-shipment-tracking.sh` and `test-pickup.sh` passed on 2026-12-12.
-- Partner API. `test-partner.sh` passed on 2026-12-12. Label PDF bytes are written. Rebuild the gateway and both shipment copies, then run `test-label.sh`. Plan limits stay unenforced.
-- Label bytes instead of a stub path.
-- A model call inside `understand()` so other wording maps onto the actions the services already have.
+- Partner API. `test-partner.sh` passed on 2026-12-12. Plan limits stay unenforced.
+- Label PDF. `test-label.sh` passed on 2026-12-12. `GET /labels/{trackingNo}.pdf` returns the page.
+- Chat model. Written. Rebuild `ai-agent-service`, then run `test-chat.sh`. Leave `AI_API_KEY` empty so the wording match stays.
 - Road geometry, and analytics that read the other databases.
 
 **Out of this pass until we say otherwise**
@@ -121,9 +121,25 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 ## Changelog
 
+### 2026-12-12 16:13 (UTC+8) — a model may choose the chat action
+
+**Status:** Written. Rebuild `ai-agent-service`, then run `test-chat.sh`. Leave `AI_API_KEY` empty.
+
+**What it does**
+
+- `ANSWER` calls an OpenAI-compatible chat completion only when `AI_BASE_URL`, `AI_API_KEY`, and `AI_MODEL` are all set. The address is the API root. The call adds `/chat/completions`.
+- The model may choose a parcel lookup, late today, or neither. It does not write the reply. The existing shipment and analytics calls still do, including the exact late sentences.
+- A parcel lookup is used only when the returned tracking number is in the message and matches `DG` plus 8 digits, a hyphen, and 4 digits.
+- No key, a failed call, or an unusable choice keeps the wording match: a tracking number, or the words "late today".
+- `GUIDE` and `PREPARE` stay the fixed sentences and do not call the model.
+
+**Verified**
+
+- `mvn -pl ai-agent-service -am -DskipTests compile` succeeded. `bash -n` passed on `test-chat.sh`. The container is not rebuilt yet.
+
 ### 2026-12-12 15:59 (UTC+8) — the label path returns a PDF
 
-**Status:** Written. Rebuild the gateway and both shipment copies, then run `test-label.sh`.
+**Status:** Rebuilt. `test-label.sh` passed.
 
 **What it does**
 
@@ -133,7 +149,7 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 **Verified**
 
-- `mvn -pl shipment-service,api-gateway -am -DskipTests compile` succeeded. `bash -n` passed on `test-label.sh`. The containers are not rebuilt yet.
+- After the rebuild, `test-label.sh` passed.
 
 ### 2026-12-12 15:30 (UTC+8) — partner book, track, label path, and reschedule
 
@@ -1001,18 +1017,18 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-12 15:46 UTC+8)
+## Current snapshot (as of 2026-12-12 16:13 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | The partner API passed on 2026-12-12. The label is still a path. Plan limits are not enforced. |
+| Runnable & tested live | The label PDF passed on 2026-12-12. The chat model call is written and not rebuilt yet. Plan limits are not enforced. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
 | Fleet | Courier, vehicle, shift, live GPS, and the breakdown report are in the tree. |
 | AI plan | Approving a plan records the decision. Applying an approved plan replaces the courier's route. The paste is in the tree. |
-| Chat | `ANSWER` returns a named parcel's status and today's late count. `GUIDE` and `PREPARE` stay fixed replies. A later model call will choose the action. |
+| Chat | `ANSWER` returns a named parcel's status and today's late count. With a key set, a model may choose that lookup, late today, or neither. An empty key keeps the wording match. `GUIDE` and `PREPARE` stay fixed replies. |
 | Proposed route | Applying a proposal supersedes the live route and stores a delay message. The paste is in the tree. |
 | Analytics | One set of daily counts is in the tree. Recording the same day replaces them. |
 | Simulation | `POST /simulations` stores the demo beats. `POST /simulations/live` books a real parcel and leaves a pending plan. Both pastes are in the tree. |
@@ -1041,7 +1057,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. The partner API passed on 2026-12-12. Next check is a gateway and shipment rebuild, then `test-label.sh`. Plan limits stay unenforced.
+The working list is **To-do** at the top of this file. The chat model call is written. Next check is an `ai-agent-service` rebuild, then `test-chat.sh`, with `AI_API_KEY` left empty. Plan limits stay unenforced.
 
 ---
 

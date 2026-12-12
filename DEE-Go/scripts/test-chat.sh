@@ -1,5 +1,7 @@
 #!/bin/bash
 # Open a chat, then ask for an answer, a guide, and a draft.
+# ANSWER matches a tracking number or the words "late today" when AI_API_KEY is empty.
+# GUIDE and PREPARE stay fixed sentences and do not call a model.
 # Usage: bash DEE-Go/scripts/test-chat.sh
 
 set -euo pipefail

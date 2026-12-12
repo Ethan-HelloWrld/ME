@@ -286,7 +286,7 @@ On the gateway those paths are `/api/ai/plans/...`.
 
 ## Chat
 
-**What it does.** Stores a session and answers three kinds of turn. `ANSWER` looks up a tracking number of the form `DG` plus 8 date digits, a hyphen, and 4 digits, or the phrase "late today". `GUIDE` and `PREPARE` return a fixed sentence and do not call another service. There is no model call yet.
+**What it does.** Stores a session and answers three kinds of turn. `ANSWER` looks up a tracking number of the form `DG` plus 8 date digits, a hyphen, and 4 digits, or the phrase "late today". When `AI_BASE_URL`, `AI_API_KEY`, and `AI_MODEL` are all set, `ANSWER` first asks that model to choose a parcel lookup, late today, or neither. The model does not write the reply. A parcel lookup is used only when the returned tracking number is in the message and matches that form. No key, a failed call, or an unusable choice keeps the wording match. `GUIDE` and `PREPARE` return a fixed sentence and do not call the model.
 
 **Requirements.** Start needs `userId` and `message`. Optional `organizationId` and `mode` (`ANSWER`, `GUIDE`, or `PREPARE`). A missing mode is `ANSWER`. A later message needs `message` and can change `mode`. "Late today" reads analytics for the container's current date, not the list of `DELAYED` shipments. An unknown tracking number is a sentence saying it was not found. A missing day report is "No report is stored for today."
 
@@ -298,7 +298,7 @@ On the gateway those paths are `/api/ai/plans/...`.
 
 Gateway paths are `/api/ai/chats` and `/api/ai/chats/{id}/messages`. Any logged-in user may call them. The service does not yet hide parcels by organization.
 
-**How to use it.** Open a session with the user's id and their sentence. If the sentence contains a tracking number, the reply is that parcel's status. If it contains "late today", the reply is the late count from today's analytics row. Ask them to confirm anything in a `PREPARE` reply before submitting it. Nothing in chat writes a parcel, a route, or a plan.
+**How to use it.** Open a session with the user's id and their sentence. If the sentence contains a tracking number, the reply is that parcel's status. If it contains "late today", the reply is the late count from today's analytics row. Leave `AI_BASE_URL`, `AI_API_KEY`, and `AI_MODEL` empty until a model should read other wording for those same two answers. `AI_BASE_URL` is the API root, such as `https://api.openai.com/v1`. Ask them to confirm anything in a `PREPARE` reply before submitting it. Nothing in chat writes a parcel, a route, or a plan.
 
 ---
 
@@ -435,6 +435,6 @@ Through the gateway, put `/api` in front of the path. Chat's "late today" uses t
 - Public register is not limited to owners. Login is not blocked on an unverified email.
 - Plan limits are written and not enforced. There is no payment step.
 - Nacos is up for the check on 2026-12-12. Its tables are in the existing MySQL. A normal compose up does not start it. The gateway asks the registry, and a scan can land on either shipment copy. The activity log and the other fixed calls stay on one address. The other services are one copy.
-- Road geometry, a model inside chat, RocketMQ, and the frontend are not built. The label PDF is written and still needs a rebuild before it is checked.
+- Road geometry, RocketMQ, and the frontend are not built. The chat model call is written and still needs a rebuild before it is checked. The label PDF passed on 2026-12-12.
 - `POST /analytics/days` still stores the numbers the caller sends. The derived read is separate.
 - Direct calls to ports 8082–8090 do not check the token. The gateway does.

@@ -1,6 +1,7 @@
 package com.deego.ai_agent_service.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.deego.ai_agent_service.client.ChatModel;
 import com.deego.ai_agent_service.domain.ChatMessage;
 import com.deego.ai_agent_service.domain.ChatSession;
 import com.deego.ai_agent_service.dto.ChatMessageResponse;
@@ -40,6 +41,7 @@ public class ChatService {
     private final ChatMessageMapper messageMapper;
     private final ObjectMapper objectMapper;
     private final RestClient http;
+    private final ChatModel chatModel;
     private final String shipmentUrl;
     private final String analyticsUrl;
 
@@ -47,12 +49,14 @@ public class ChatService {
             ChatMessageMapper messageMapper,
             ObjectMapper objectMapper,
             RestClient.Builder restClientBuilder,
+            ChatModel chatModel,
             @Value("${shipment.service-url:http://localhost:8082}") String shipmentUrl,
             @Value("${analytics.service-url:http://localhost:8089}") String analyticsUrl) {
         this.sessionMapper = sessionMapper;
         this.messageMapper = messageMapper;
         this.objectMapper = objectMapper;
         this.http = restClientBuilder.build();
+        this.chatModel = chatModel;
         this.shipmentUrl = shipmentUrl;
         this.analyticsUrl = analyticsUrl;
     }
@@ -110,6 +114,7 @@ public class ChatService {
             return "Here is a draft. Confirm it before anything is submitted. You asked: " + text;
         }
         Understood ask = understand(text);
+        trace.put("source", ask.source);
         if ("SHIPMENT_STATUS".equals(ask.action)) {
             trace.put("action", ask.action);
             trace.put("trackingNo", ask.trackingNo);
@@ -122,17 +127,52 @@ public class ChatService {
         return "I can look this up in DEE-Go. You asked: " + text;
     }
 
-    // Recognizes a request the services can already run.
-    // A later model call will turn any wording into one of these actions.
+    // A model may choose SHIPMENT_STATUS, LATE_TODAY, or NONE when a key is set.
+    // No key, a failed call, or an unusable choice keeps the wording match.
+    // GUIDE and PREPARE return before this and do not call the model.
     private Understood understand(String text) {
+        try {
+            ChatModel.Choice choice = chatModel.choose(text);
+            Understood fromModel = fromChoice(text, choice);
+            if (fromModel != null) {
+                return fromModel;
+            }
+        } catch (RuntimeException ex) {
+            // Fall through to the wording match.
+        }
+        return fromWords(text);
+    }
+
+    private Understood fromChoice(String text, ChatModel.Choice choice) {
+        if (choice == null) {
+            return null;
+        }
+        if ("LATE_TODAY".equals(choice.getAction())) {
+            return Understood.lateToday("model");
+        }
+        if ("NONE".equals(choice.getAction())) {
+            return Understood.none("model");
+        }
+        if ("SHIPMENT_STATUS".equals(choice.getAction())) {
+            String trackingNo = choice.getTrackingNo();
+            if (trackingNo != null
+                    && text.contains(trackingNo)
+                    && TRACKING_NO.matcher(trackingNo).matches()) {
+                return Understood.shipmentStatus(trackingNo, "model");
+            }
+        }
+        return null;
+    }
+
+    private Understood fromWords(String text) {
         Matcher matcher = TRACKING_NO.matcher(text);
         if (matcher.find()) {
-            return Understood.shipmentStatus(matcher.group());
+            return Understood.shipmentStatus(matcher.group(), "words");
         }
         if (text.toLowerCase(Locale.ROOT).contains("late today")) {
-            return Understood.lateToday();
+            return Understood.lateToday("words");
         }
-        return Understood.none();
+        return Understood.none("words");
     }
 
     private String shipmentStatus(String trackingNo) {
@@ -289,22 +329,24 @@ public class ChatService {
 
         private final String action;
         private final String trackingNo;
+        private final String source;
 
-        private Understood(String action, String trackingNo) {
+        private Understood(String action, String trackingNo, String source) {
             this.action = action;
             this.trackingNo = trackingNo;
+            this.source = source;
         }
 
-        private static Understood none() {
-            return new Understood("NONE", null);
+        private static Understood none(String source) {
+            return new Understood("NONE", null, source);
         }
 
-        private static Understood shipmentStatus(String trackingNo) {
-            return new Understood("SHIPMENT_STATUS", trackingNo);
+        private static Understood shipmentStatus(String trackingNo, String source) {
+            return new Understood("SHIPMENT_STATUS", trackingNo, source);
         }
 
-        private static Understood lateToday() {
-            return new Understood("LATE_TODAY", null);
+        private static Understood lateToday(String source) {
+            return new Understood("LATE_TODAY", null, source);
         }
     }
 }
