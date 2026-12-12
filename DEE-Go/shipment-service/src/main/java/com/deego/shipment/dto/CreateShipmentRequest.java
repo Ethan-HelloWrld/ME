@@ -10,6 +10,7 @@ public class CreateShipmentRequest {
     @NotNull
     private Long organizationId;
 
+    private Long branchId;
     private Long customerUserId;
     private String externalOrderNo;
 
@@ -40,6 +41,14 @@ public class CreateShipmentRequest {
 
     public void setOrganizationId(Long organizationId) {
         this.organizationId = organizationId;
+    }
+
+    public Long getBranchId() {
+        return branchId;
+    }
+
+    public void setBranchId(Long branchId) {
+        this.branchId = branchId;
     }
 
     public Long getCustomerUserId() {

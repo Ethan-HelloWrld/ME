@@ -460,7 +460,10 @@ public class AuthService {
     }
 
     private AuthResponse toAuthResponse(AppUser user, Long orgId, String plan) {
-        IssuedToken issued = jwtService.createToken(user.getId(), user.getEmail(), user.getRole(), orgId, plan);
+        Long branchId = branchService.branchIdFor(user.getId());
+        String teamRole = branchService.teamRoleFor(user.getId());
+        IssuedToken issued = jwtService.createToken(
+                user.getId(), user.getEmail(), user.getRole(), orgId, plan, branchId, teamRole);
         saveSession(user.getId(), issued);
         AuthResponse res = new AuthResponse();
         res.setAccessToken(issued.getToken());
@@ -470,7 +473,7 @@ public class AuthService {
         res.setRole(user.getRole());
         res.setOrganizationId(orgId);
         res.setPlan(plan);
-        res.setBranchId(branchService.branchIdFor(user.getId()));
+        res.setBranchId(branchId);
         res.setTeamId(branchService.teamIdFor(user.getId()));
         res.setEmailVerified(Boolean.TRUE.equals(user.getEmailVerified()));
         return res;

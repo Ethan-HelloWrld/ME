@@ -10,6 +10,7 @@ Living notes for the team. Newest updates at the top of each section where usefu
 Related docs:
 
 - [DEE-Go-Project-Brief.md](./DEE-Go-Project-Brief.md) — architecture & backend plan  
+- [DEE-Go-Backend-Log.md](./DEE-Go-Backend-Log.md) — current features, rules, endpoints, and how to call them  
 - [DEE-Go-Frontend-Vision.md](./DEE-Go-Frontend-Vision.md) — UI / product feel  
 - [DEE-Go-Requirements-Analysis.md](./DEE-Go-Requirements-Analysis.md) — requirements scaffold (IDs, status, open questions)  
 
@@ -89,11 +90,11 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 **Confirm the last slice**
 
-- Rebuild user-service. Wait until health on 8081 is `UP`, then `bash DEE-Go/scripts/test-auth.sh`, `bash DEE-Go/scripts/test-invite.sh`, `bash DEE-Go/scripts/test-verify.sh`, and `bash DEE-Go/scripts/test-accounts.sh`.
+- Rebuild user-service, the gateway, shipment-service, routing-service, and fleet-service. Wait until health is `UP` on 8081, 8080, 8082, 8086, and 8085, then `bash DEE-Go/scripts/test-auth.sh`, `test-invite.sh`, `test-verify.sh`, `test-accounts.sh`, `test-gateway.sh`, and `test-branch-scope.sh`.
 
 **Close the processes above**
 
-- Branch rules on parcels, routes, and couriers. Account reads and deactivating a staff or courier account are written and still need this rebuild. Leave `TURNSTILE_SECRET` empty until the widget is on the register form.
+- Warehouse work and delays are not stamped with a branch yet. Parcel, route, and courier branch rules are written and still need a rebuild of user-service, the gateway, shipment-service, routing-service, and fleet-service. Leave `TURNSTILE_SECRET` empty until the widget is on the register form.
 
 **When the SES account is ready**
 
@@ -116,6 +117,21 @@ We will add to this list as we go. Order is not a promise of the next slice.
 ---
 
 ## Changelog
+
+### 2026-12-12 08:38 (UTC+8) — parcels, routes, and couriers carry a branch
+
+**Status:** The code is in the tree. Rebuild user-service, the gateway, shipment-service, routing-service, and fleet-service before the suite checks it.
+
+**What it does**
+
+- A shipment, a route, and a courier store the delivering branch. The access token carries `branchId` and the team role. The gateway copies those onto `X-Deego-Branch-Id` and `X-Deego-Team-Role` and drops any values the caller sent.
+- The owner can read every branch in the organization. A write is accepted only on the caller's own branch, which for the owner is main. A manager or staff member reads and writes only their branch. A courier does not open parcels, routes, or courier rows.
+- A call that does not carry a team role, including the existing scripts and service-to-service calls, may omit the branch. Those rows stay unscoped. A delay proposal with no branch copies the branch from the first parcel that has one.
+- Listing is `GET /shipments?branchId=`, `GET /routes?branchId=`, and `GET /fleet/couriers?branchId=`. Through the gateway, staff may post routes. Warehouse work and delays are not branch-scoped yet.
+
+**Verified**
+
+- `mvn -pl user-service,api-gateway,shipment-service,routing-service,fleet-service -am -DskipTests compile` succeeded. `bash -n` passed on `test-branch-scope.sh`. The containers are not rebuilt yet.
 
 ### 2026-12-12 08:26 (UTC+8) — account reads follow the branch
 
@@ -835,12 +851,12 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-12 08:26 UTC+8)
+## Current snapshot (as of 2026-12-12 08:38 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | The suite passed 2026-12-10 through a delay ending on the van and the parcels. Invites, email verification, Turnstile, and account branch rules are compiled and still need a user-service rebuild. |
+| Runnable & tested live | The suite passed 2026-12-10 through a delay ending on the van and the parcels. Invites, email verification, Turnstile, account rules, and branch stamps on parcels, routes, and couriers are compiled and still need a rebuild. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
@@ -875,7 +891,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. The delay ending passed. Next check is the user-service rebuild, then `test-auth.sh`, `test-invite.sh`, `test-verify.sh`, and `test-accounts.sh`. After that: branch rules on parcels, routes, and couriers.
+The working list is **To-do** at the top of this file. The delay ending passed. Next check is the rebuild of user-service, the gateway, shipment-service, routing-service, and fleet-service, then `test-auth.sh`, `test-invite.sh`, `test-verify.sh`, `test-accounts.sh`, `test-gateway.sh`, and `test-branch-scope.sh`. Warehouse work and delays are not branch-scoped yet.
 
 ---
 

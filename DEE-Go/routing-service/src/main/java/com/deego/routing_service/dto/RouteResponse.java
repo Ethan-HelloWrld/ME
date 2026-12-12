@@ -6,6 +6,8 @@ public class RouteResponse {
 
     private Long id;
     private Long courierId;
+    private Long organizationId;
+    private Long branchId;
     private LocalDate serviceDate;
     private String status;
     private int stopCount;
@@ -24,6 +26,22 @@ public class RouteResponse {
 
     public void setCourierId(Long courierId) {
         this.courierId = courierId;
+    }
+
+    public Long getOrganizationId() {
+        return organizationId;
+    }
+
+    public void setOrganizationId(Long organizationId) {
+        this.organizationId = organizationId;
+    }
+
+    public Long getBranchId() {
+        return branchId;
+    }
+
+    public void setBranchId(Long branchId) {
+        this.branchId = branchId;
     }
 
     public LocalDate getServiceDate() {

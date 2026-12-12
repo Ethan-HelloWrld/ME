@@ -7,11 +7,14 @@ import com.deego.routing_service.dto.ProposalResponse;
 import com.deego.routing_service.dto.RouteResponse;
 import com.deego.routing_service.service.RoutingService;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -25,23 +28,48 @@ public class RoutingController {
     }
 
     @PostMapping
-    public RouteResponse create(@Valid @RequestBody CreateRouteRequest request) {
-        return routingService.create(request);
+    public RouteResponse create(
+            @Valid @RequestBody CreateRouteRequest request,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
+        return routingService.create(request, organizationId, branchId, teamRole);
+    }
+
+    @GetMapping
+    public List<RouteResponse> list(
+            @RequestParam(required = false) Long branchId,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long callerBranch,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
+        return routingService.list(branchId, teamRole, callerBranch, organizationId);
     }
 
     @GetMapping("/{id}/map")
-    public MapResponse map(@PathVariable Long id) {
-        return routingService.map(id);
+    public MapResponse map(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
+        return routingService.map(id, teamRole, branchId, organizationId);
     }
 
     @PostMapping("/proposals")
-    public ProposalResponse propose(@Valid @RequestBody CreateProposalRequest request) {
-        return routingService.propose(request);
+    public ProposalResponse propose(
+            @Valid @RequestBody CreateProposalRequest request,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
+        return routingService.propose(request, organizationId, branchId, teamRole);
     }
 
     @GetMapping("/proposals/{id}")
-    public ProposalResponse proposal(@PathVariable Long id) {
-        return routingService.proposal(id);
+    public ProposalResponse proposal(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
+        return routingService.proposal(id, teamRole, branchId, organizationId);
     }
 
     @PostMapping("/proposals/{id}/apply")

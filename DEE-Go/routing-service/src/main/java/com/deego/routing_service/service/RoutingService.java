@@ -15,6 +15,7 @@ import com.deego.routing_service.dto.RouteResponse;
 import com.deego.routing_service.mapper.DeliveryRouteMapper;
 import com.deego.routing_service.mapper.ProposedRouteMapper;
 import com.deego.routing_service.mapper.RouteStopMapper;
+import com.deego.routing_service.security.BranchScope;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -77,23 +78,39 @@ public class RoutingService {
     }
 
     @Transactional
-    public RouteResponse create(CreateRouteRequest request) {
+    public RouteResponse create(CreateRouteRequest request, Long callerOrg, Long callerBranch, String teamRole) {
         List<String> trackingNos = cleanTrackingNos(request.getTrackingNos());
-        DeliveryRoute route = insertRoute(request.getCourierId(), request.getServiceDate(), trackingNos);
-        RouteResponse response = new RouteResponse();
-        response.setId(route.getId());
-        response.setCourierId(route.getCourierId());
-        response.setServiceDate(route.getServiceDate());
-        response.setStatus(route.getStatus());
-        response.setStopCount(trackingNos.size());
-        return response;
+        Long branchId = BranchScope.writeBranch(teamRole, callerBranch, request.getBranchId());
+        Long organizationId = callerOrg != null ? callerOrg : request.getOrganizationId();
+        DeliveryRoute route = insertRoute(request.getCourierId(), request.getServiceDate(), trackingNos,
+                organizationId, branchId);
+        return toRoute(route, trackingNos.size());
     }
 
-    public MapResponse map(Long routeId) {
+    public List<RouteResponse> list(Long requestedBranch, String teamRole, Long callerBranch, Long callerOrg) {
+        Long branchId = BranchScope.readBranch(teamRole, callerBranch, requestedBranch);
+        LambdaQueryWrapper<DeliveryRoute> query = new LambdaQueryWrapper<DeliveryRoute>()
+                .eq(DeliveryRoute::getBranchId, branchId)
+                .orderByAsc(DeliveryRoute::getId);
+        if (callerOrg != null && teamRole != null && !teamRole.isBlank()) {
+            query.eq(DeliveryRoute::getOrganizationId, callerOrg);
+        }
+        List<RouteResponse> responses = new ArrayList<>();
+        for (DeliveryRoute route : routeMapper.selectList(query)) {
+            Long stops = stopMapper.selectCount(
+                    new LambdaQueryWrapper<RouteStop>().eq(RouteStop::getRouteId, route.getId()));
+            responses.add(toRoute(route, stops == null ? 0 : stops.intValue()));
+        }
+        return responses;
+    }
+
+    public MapResponse map(Long routeId, String teamRole, Long callerBranch, Long callerOrg) {
         DeliveryRoute route = routeMapper.selectById(routeId);
         if (route == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown route");
         }
+        assertSameOrganization(callerOrg, route.getOrganizationId());
+        BranchScope.checkRead(teamRole, callerBranch, route.getBranchId());
         List<RouteStop> stops = stopMapper.selectList(
                 new LambdaQueryWrapper<RouteStop>()
                         .eq(RouteStop::getRouteId, routeId)
@@ -119,11 +136,22 @@ public class RoutingService {
     }
 
     @Transactional
-    public ProposalResponse propose(CreateProposalRequest request) {
+    public ProposalResponse propose(CreateProposalRequest request, Long callerOrg, Long callerBranch, String teamRole) {
         List<String> trackingNos = cleanTrackingNos(request.getTrackingNos());
         ProposedRoute existing = proposalForPlan(request.getDelayPlanId());
         if (existing != null) {
             return toProposal(existing);
+        }
+        Long branchId = BranchScope.writeBranch(teamRole, callerBranch, request.getBranchId());
+        Long organizationId = callerOrg != null ? callerOrg : request.getOrganizationId();
+        if (branchId == null) {
+            long[] stamp = stampFromShipments(trackingNos);
+            if (stamp != null) {
+                if (organizationId == null && stamp[0] > 0) {
+                    organizationId = stamp[0];
+                }
+                branchId = stamp[1];
+            }
         }
         StoredProposal stored = new StoredProposal();
         stored.setServiceDate(request.getServiceDate().toString());
@@ -131,6 +159,8 @@ public class RoutingService {
         ProposedRoute proposal = new ProposedRoute();
         proposal.setDelayPlanId(request.getDelayPlanId());
         proposal.setCourierId(request.getCourierId());
+        proposal.setOrganizationId(organizationId);
+        proposal.setBranchId(branchId);
         proposal.setStatus("PENDING");
         proposal.setPolyline(polyline(trackingNos));
         proposal.setStopsJson(writeJson(stored));
@@ -139,8 +169,11 @@ public class RoutingService {
         return toProposal(proposal);
     }
 
-    public ProposalResponse proposal(Long id) {
-        return toProposal(requireProposal(id));
+    public ProposalResponse proposal(Long id, String teamRole, Long callerBranch, Long callerOrg) {
+        ProposedRoute proposal = requireProposal(id);
+        assertSameOrganization(callerOrg, proposal.getOrganizationId());
+        BranchScope.checkRead(teamRole, callerBranch, proposal.getBranchId());
+        return toProposal(proposal);
     }
 
     @Transactional
@@ -168,7 +201,8 @@ public class RoutingService {
                 }
             }
         }
-        DeliveryRoute route = insertRoute(proposal.getCourierId(), serviceDate, stored.getTrackingNos());
+        DeliveryRoute route = insertRoute(proposal.getCourierId(), serviceDate, stored.getTrackingNos(),
+                proposal.getOrganizationId(), proposal.getBranchId());
         stored.setAppliedRouteId(route.getId());
         proposal.setStatus("APPROVED");
         proposal.setStopsJson(writeJson(stored));
@@ -185,10 +219,13 @@ public class RoutingService {
         return toProposal(proposal);
     }
 
-    private DeliveryRoute insertRoute(Long courierId, LocalDate serviceDate, List<String> trackingNos) {
+    private DeliveryRoute insertRoute(Long courierId, LocalDate serviceDate, List<String> trackingNos,
+            Long organizationId, Long branchId) {
         LocalDateTime firstEta = LocalDateTime.of(serviceDate, LocalTime.of(9, 0));
         DeliveryRoute route = new DeliveryRoute();
         route.setCourierId(courierId);
+        route.setOrganizationId(organizationId);
+        route.setBranchId(branchId);
         route.setServiceDate(serviceDate);
         route.setStatus("PLANNED");
         route.setPolyline(polyline(trackingNos));
@@ -226,6 +263,44 @@ public class RoutingService {
                 log.warn("Could not mark {} delayed: {}", trackingNo, ex.toString());
             }
         }
+    }
+
+    private long[] stampFromShipments(List<String> trackingNos) {
+        for (String trackingNo : trackingNos) {
+            try {
+                Map<String, Object> body = http.get()
+                        .uri(shipmentUrl + "/shipments/" + trackingNo)
+                        .retrieve()
+                        .body(new ParameterizedTypeReference<Map<String, Object>>() {
+                        });
+                if (body == null || !(body.get("branchId") instanceof Number branch)) {
+                    continue;
+                }
+                long organizationId = body.get("organizationId") instanceof Number org ? org.longValue() : -1L;
+                return new long[] {organizationId, branch.longValue()};
+            } catch (RuntimeException ex) {
+                log.warn("Could not read branch for {}: {}", trackingNo, ex.toString());
+            }
+        }
+        return null;
+    }
+
+    private void assertSameOrganization(Long callerOrg, Long recordOrg) {
+        if (callerOrg != null && recordOrg != null && !callerOrg.equals(recordOrg)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed for this branch");
+        }
+    }
+
+    private RouteResponse toRoute(DeliveryRoute route, int stopCount) {
+        RouteResponse response = new RouteResponse();
+        response.setId(route.getId());
+        response.setCourierId(route.getCourierId());
+        response.setOrganizationId(route.getOrganizationId());
+        response.setBranchId(route.getBranchId());
+        response.setServiceDate(route.getServiceDate());
+        response.setStatus(route.getStatus());
+        response.setStopCount(stopCount);
+        return response;
     }
 
     private String shipmentStatus(String trackingNo) {
@@ -288,6 +363,8 @@ public class RoutingService {
         response.setId(proposal.getId());
         response.setDelayPlanId(proposal.getDelayPlanId());
         response.setCourierId(proposal.getCourierId());
+        response.setOrganizationId(proposal.getOrganizationId());
+        response.setBranchId(proposal.getBranchId());
         response.setServiceDate(LocalDate.parse(stored.getServiceDate()));
         response.setStatus(proposal.getStatus());
         response.setPolyline(proposal.getPolyline());

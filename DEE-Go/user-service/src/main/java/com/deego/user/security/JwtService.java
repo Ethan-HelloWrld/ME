@@ -27,7 +27,8 @@ public class JwtService {
         this.expireMinutes = expireMinutes;
     }
 
-    public IssuedToken createToken(Long userId, String email, String role, Long orgId, String plan) {
+    public IssuedToken createToken(Long userId, String email, String role, Long orgId, String plan,
+            Long branchId, String teamRole) {
         Instant now = Instant.now();
         Instant exp = now.plusSeconds(expireMinutes * 60);
         String jti = UUID.randomUUID().toString();
@@ -35,8 +36,10 @@ public class JwtService {
                 .claims(Map.of(
                         "email", email,
                         "role", role,
-                        "orgId", orgId == null ? -1 : orgId,
-                        "plan", plan == null ? "" : plan))
+                        "orgId", orgId == null ? -1L : orgId,
+                        "plan", plan == null ? "" : plan,
+                        "branchId", branchId == null ? -1L : branchId,
+                        "teamRole", teamRole == null ? "" : teamRole))
                 .id(jti)
                 .subject(String.valueOf(userId))
                 .issuedAt(Date.from(now))

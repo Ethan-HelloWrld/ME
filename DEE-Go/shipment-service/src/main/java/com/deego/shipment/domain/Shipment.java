@@ -13,6 +13,7 @@ public class Shipment {
     private Long id;
     private String trackingNo;
     private Long organizationId;
+    private Long branchId;
     private Long customerUserId;
     private String externalOrderNo;
     private String status;
@@ -56,6 +57,14 @@ public class Shipment {
 
     public void setOrganizationId(Long organizationId) {
         this.organizationId = organizationId;
+    }
+
+    public Long getBranchId() {
+        return branchId;
+    }
+
+    public void setBranchId(Long branchId) {
+        this.branchId = branchId;
     }
 
     public Long getCustomerUserId() {

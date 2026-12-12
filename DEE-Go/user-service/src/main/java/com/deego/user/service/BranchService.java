@@ -99,6 +99,11 @@ public class BranchService {
         return member == null ? null : member.getTeamId();
     }
 
+    public String teamRoleFor(Long userId) {
+        TeamMember member = membership(userId);
+        return member == null ? null : member.getMemberRole();
+    }
+
     public List<BranchResponse> list(Long organizationId) {
         Organization organization = organizationMapper.selectById(organizationId);
         if (organization == null) {

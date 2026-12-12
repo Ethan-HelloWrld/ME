@@ -26,6 +26,7 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -190,10 +191,18 @@ public class InviteService {
             return;
         }
         try {
+            Map<String, Object> body = new HashMap<>();
+            body.put("userId", response.getUserId());
+            if (response.getOrganizationId() != null) {
+                body.put("organizationId", response.getOrganizationId());
+            }
+            if (response.getBranchId() != null) {
+                body.put("branchId", response.getBranchId());
+            }
             http.post()
                     .uri(fleetUrl + "/fleet/couriers")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("userId", response.getUserId()))
+                    .body(body)
                     .retrieve()
                     .toBodilessEntity();
         } catch (RuntimeException ex) {

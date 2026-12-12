@@ -31,6 +31,8 @@ public class AccessTokenFilter implements GlobalFilter, Ordered {
 
     static final String ROLE_HEADER = "X-Deego-Role";
     static final String ORG_HEADER = "X-Deego-Organization-Id";
+    static final String BRANCH_HEADER = "X-Deego-Branch-Id";
+    static final String TEAM_HEADER = "X-Deego-Team-Role";
 
     private final SecretKey key;
     private final WebClient userService;
@@ -68,16 +70,18 @@ public class AccessTokenFilter implements GlobalFilter, Ordered {
             return reject(exchange, HttpStatus.FORBIDDEN);
         }
         Long orgId = organizationId(claims);
+        Long branchId = branchId(claims);
+        String teamRole = teamRole(claims);
         String jti = claims.getId();
         if (jti == null || jti.isBlank()) {
-            return chain.filter(stamp(exchange, role, orgId));
+            return chain.filter(stamp(exchange, role, orgId, branchId, teamRole));
         }
         return userService.get()
                 .uri("/auth/sessions/{jti}", jti)
                 .exchangeToMono(response -> response.releaseBody().then(Mono.defer(() -> {
                     int status = response.statusCode().value();
                     if (status == 204) {
-                        return chain.filter(stamp(exchange, role, orgId));
+                        return chain.filter(stamp(exchange, role, orgId, branchId, teamRole));
                     }
                     if (status == 401) {
                         return reject(exchange, HttpStatus.UNAUTHORIZED);
@@ -97,6 +101,10 @@ public class AccessTokenFilter implements GlobalFilter, Ordered {
         if (HttpMethod.POST.equals(method) && "/api/fleet/shifts".equals(path)) {
             return "COURIER".equals(role) || "MANAGER".equals(role);
         }
+        if (HttpMethod.POST.equals(method)
+                && (path.equals("/api/routes") || path.startsWith("/api/routes/"))) {
+            return "MANAGER".equals(role) || "STAFF".equals(role);
+        }
         if (managerPlan(method, path) || managerWrite(method, path)) {
             return "MANAGER".equals(role);
         }
@@ -108,7 +116,6 @@ public class AccessTokenFilter implements GlobalFilter, Ordered {
             return false;
         }
         return path.equals("/api/warehouse") || path.startsWith("/api/warehouse/")
-                || path.equals("/api/routes") || path.startsWith("/api/routes/")
                 || path.equals("/api/webhooks") || path.startsWith("/api/webhooks/")
                 || path.equals("/api/notifications") || path.startsWith("/api/notifications/")
                 || path.equals("/api/simulations") || path.startsWith("/api/simulations/")
@@ -142,23 +149,47 @@ public class AccessTokenFilter implements GlobalFilter, Ordered {
     }
 
     private Long organizationId(Claims claims) {
-        Object raw = claims.get("orgId");
+        return positive(claims.get("orgId"));
+    }
+
+    private Long branchId(Claims claims) {
+        return positive(claims.get("branchId"));
+    }
+
+    private Long positive(Object raw) {
         if (raw instanceof Number number && number.longValue() > 0) {
             return number.longValue();
         }
         return null;
     }
 
-    private ServerWebExchange stamp(ServerWebExchange exchange, String role, Long organizationId) {
+    private String teamRole(Claims claims) {
+        String role = claims.get("teamRole", String.class);
+        if (role == null || role.isBlank()) {
+            return null;
+        }
+        return role.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private ServerWebExchange stamp(ServerWebExchange exchange, String role, Long organizationId, Long branchId,
+            String teamRole) {
         ServerHttpRequest request = exchange.getRequest().mutate()
                 .headers(headers -> {
                     headers.remove(ROLE_HEADER);
                     headers.remove(ORG_HEADER);
+                    headers.remove(BRANCH_HEADER);
+                    headers.remove(TEAM_HEADER);
                     if (!role.isEmpty()) {
                         headers.set(ROLE_HEADER, role);
                     }
                     if (organizationId != null) {
                         headers.set(ORG_HEADER, Long.toString(organizationId));
+                    }
+                    if (branchId != null) {
+                        headers.set(BRANCH_HEADER, Long.toString(branchId));
+                    }
+                    if (teamRole != null) {
+                        headers.set(TEAM_HEADER, teamRole);
                     }
                 })
                 .build();

@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -32,8 +33,21 @@ public class FleetController {
     }
 
     @PostMapping("/couriers")
-    public CourierResponse openCourier(@Valid @RequestBody CreateCourierRequest request) {
-        return fleetService.openCourier(request);
+    public CourierResponse openCourier(
+            @Valid @RequestBody CreateCourierRequest request,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
+        return fleetService.openCourier(request, organizationId, branchId, teamRole);
+    }
+
+    @GetMapping("/couriers")
+    public List<CourierResponse> couriers(
+            @RequestParam(required = false) Long branchId,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long callerBranch,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
+        return fleetService.list(branchId, teamRole, callerBranch, organizationId);
     }
 
     @PostMapping("/vehicles")

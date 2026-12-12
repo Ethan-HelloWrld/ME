@@ -12,6 +12,8 @@ public class ProposedRoute {
     private Long id;
     private Long delayPlanId;
     private Long courierId;
+    private Long organizationId;
+    private Long branchId;
     private String polyline;
     private String stopsJson;
     private String status;
@@ -39,6 +41,22 @@ public class ProposedRoute {
 
     public void setCourierId(Long courierId) {
         this.courierId = courierId;
+    }
+
+    public Long getOrganizationId() {
+        return organizationId;
+    }
+
+    public void setOrganizationId(Long organizationId) {
+        this.organizationId = organizationId;
+    }
+
+    public Long getBranchId() {
+        return branchId;
+    }
+
+    public void setBranchId(Long branchId) {
+        this.branchId = branchId;
     }
 
     public String getPolyline() {

@@ -9,6 +9,8 @@ public class CreateRouteRequest {
 
     @NotNull
     private Long courierId;
+    private Long organizationId;
+    private Long branchId;
     @NotNull
     private LocalDate serviceDate;
     @NotEmpty
@@ -20,6 +22,22 @@ public class CreateRouteRequest {
 
     public void setCourierId(Long courierId) {
         this.courierId = courierId;
+    }
+
+    public Long getOrganizationId() {
+        return organizationId;
+    }
+
+    public void setOrganizationId(Long organizationId) {
+        this.organizationId = organizationId;
+    }
+
+    public Long getBranchId() {
+        return branchId;
+    }
+
+    public void setBranchId(Long branchId) {
+        this.branchId = branchId;
     }
 
     public LocalDate getServiceDate() {

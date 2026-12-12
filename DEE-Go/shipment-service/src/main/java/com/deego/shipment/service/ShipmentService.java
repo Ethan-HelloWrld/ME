@@ -5,7 +5,10 @@ import com.deego.shipment.domain.Shipment;
 import com.deego.shipment.dto.CreateShipmentRequest;
 import com.deego.shipment.dto.ShipmentResponse;
 import com.deego.shipment.mapper.ShipmentMapper;
+import com.deego.shipment.security.BranchScope;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
@@ -30,12 +33,13 @@ public class ShipmentService {
     }
 
     @Transactional
-    public ShipmentResponse create(CreateShipmentRequest req) {
+    public ShipmentResponse create(CreateShipmentRequest req, String teamRole, Long callerBranch) {
         String trackingNo = nextTrackingNo();
 
         Shipment shipment = new Shipment();
         shipment.setTrackingNo(trackingNo);
         shipment.setOrganizationId(req.getOrganizationId());
+        shipment.setBranchId(BranchScope.writeBranch(teamRole, callerBranch, req.getBranchId()));
         shipment.setCustomerUserId(req.getCustomerUserId());
         shipment.setExternalOrderNo(req.getExternalOrderNo());
         shipment.setStatus("CREATED");
@@ -61,19 +65,32 @@ public class ShipmentService {
         return toResponse(shipment);
     }
 
-    public ShipmentResponse getByTrackingNo(String trackingNo) {
-        Shipment shipment = shipmentMapper.selectOne(
-                new LambdaQueryWrapper<Shipment>().eq(Shipment::getTrackingNo, trackingNo));
-        if (shipment == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Shipment not found");
-        }
+    public ShipmentResponse getByTrackingNo(String trackingNo, String teamRole, Long callerBranch, Long callerOrg) {
+        Shipment shipment = require(trackingNo);
+        assertSameOrganization(callerOrg, shipment);
+        BranchScope.checkRead(teamRole, callerBranch, shipment.getBranchId());
         return toResponse(shipment);
     }
 
-    public ShipmentResponse getLabel(String trackingNo) {
+    public List<ShipmentResponse> list(Long requestedBranch, String teamRole, Long callerBranch, Long callerOrg) {
+        Long branchId = BranchScope.readBranch(teamRole, callerBranch, requestedBranch);
+        LambdaQueryWrapper<Shipment> query = new LambdaQueryWrapper<Shipment>()
+                .eq(Shipment::getBranchId, branchId)
+                .orderByAsc(Shipment::getId);
+        if (callerOrg != null && teamRole != null && !teamRole.isBlank()) {
+            query.eq(Shipment::getOrganizationId, callerOrg);
+        }
+        List<ShipmentResponse> responses = new ArrayList<>();
+        for (Shipment shipment : shipmentMapper.selectList(query)) {
+            responses.add(toResponse(shipment));
+        }
+        return responses;
+    }
+
+    public ShipmentResponse getLabel(String trackingNo, String teamRole, Long callerBranch, Long callerOrg) {
         // Same row for now; later this can return PDF bytes. Frontend can show
         // labelUrl.
-        return getByTrackingNo(trackingNo);
+        return getByTrackingNo(trackingNo, teamRole, callerBranch, callerOrg);
     }
 
     private String nextTrackingNo() {
@@ -85,12 +102,13 @@ public class ShipmentService {
     }
 
     @Transactional
-    public ShipmentResponse cancel(String trackingNo, Long callerOrganizationId) {
-        return updateStatus(trackingNo, "CANCELLED", callerOrganizationId);
+    public ShipmentResponse cancel(String trackingNo, Long callerOrganizationId, String teamRole, Long callerBranch) {
+        return updateStatus(trackingNo, "CANCELLED", callerOrganizationId, teamRole, callerBranch);
     }
 
     @Transactional
-    public ShipmentResponse updateStatus(String trackingNo, String status, Long callerOrganizationId) {
+    public ShipmentResponse updateStatus(String trackingNo, String status, Long callerOrganizationId,
+            String teamRole, Long callerBranch) {
         if (status == null || status.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid status");
         }
@@ -103,10 +121,8 @@ public class ShipmentService {
         if (shipment == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Shipment not found");
         }
-        if (callerOrganizationId != null
-                && !callerOrganizationId.equals(shipment.getOrganizationId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Shipment belongs to another organization");
-        }
+        assertSameOrganization(callerOrganizationId, shipment);
+        BranchScope.checkWrite(teamRole, callerBranch, shipment.getBranchId());
         if (next.equals(shipment.getStatus())) {
             return toResponse(shipment);
         }
@@ -119,11 +135,27 @@ public class ShipmentService {
         return toResponse(shipment);
     }
 
+    private Shipment require(String trackingNo) {
+        Shipment shipment = shipmentMapper.selectOne(
+                new LambdaQueryWrapper<Shipment>().eq(Shipment::getTrackingNo, trackingNo));
+        if (shipment == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Shipment not found");
+        }
+        return shipment;
+    }
+
+    private void assertSameOrganization(Long callerOrganizationId, Shipment shipment) {
+        if (callerOrganizationId != null && !callerOrganizationId.equals(shipment.getOrganizationId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Shipment belongs to another organization");
+        }
+    }
+
     private ShipmentResponse toResponse(Shipment s) {
         ShipmentResponse r = new ShipmentResponse();
         r.setId(s.getId());
         r.setTrackingNo(s.getTrackingNo());
         r.setOrganizationId(s.getOrganizationId());
+        r.setBranchId(s.getBranchId());
         r.setCustomerUserId(s.getCustomerUserId());
         r.setExternalOrderNo(s.getExternalOrderNo());
         r.setStatus(s.getStatus());

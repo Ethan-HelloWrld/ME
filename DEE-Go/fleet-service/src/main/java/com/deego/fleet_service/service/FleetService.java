@@ -19,9 +19,11 @@ import com.deego.fleet_service.mapper.CourierMapper;
 import com.deego.fleet_service.mapper.DelayIncidentMapper;
 import com.deego.fleet_service.mapper.ShiftMapper;
 import com.deego.fleet_service.mapper.VehicleMapper;
+import com.deego.fleet_service.security.BranchScope;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -68,19 +70,43 @@ public class FleetService {
     }
 
     @Transactional
-    public CourierResponse openCourier(CreateCourierRequest request) {
+    public CourierResponse openCourier(CreateCourierRequest request, Long callerOrg, Long callerBranch, String teamRole) {
+        Long branchId = BranchScope.writeBranch(teamRole, callerBranch, request.getBranchId());
+        Long organizationId = callerOrg != null ? callerOrg : request.getOrganizationId();
         Courier existing = courierMapper.selectOne(
                 new LambdaQueryWrapper<Courier>().eq(Courier::getUserId, request.getUserId()));
         if (existing != null) {
+            if (existing.getBranchId() == null && branchId != null) {
+                existing.setBranchId(branchId);
+                existing.setOrganizationId(organizationId);
+                courierMapper.updateById(existing);
+            }
             return toCourier(existing);
         }
         Courier courier = new Courier();
         courier.setUserId(request.getUserId());
+        courier.setOrganizationId(organizationId);
+        courier.setBranchId(branchId);
         courier.setEmployeeNo(request.getEmployeeNo());
         courier.setPhone(request.getPhone());
         courier.setActive(true);
         courierMapper.insert(courier);
         return toCourier(courier);
+    }
+
+    public List<CourierResponse> list(Long requestedBranch, String teamRole, Long callerBranch, Long callerOrg) {
+        Long branchId = BranchScope.readBranch(teamRole, callerBranch, requestedBranch);
+        LambdaQueryWrapper<Courier> query = new LambdaQueryWrapper<Courier>()
+                .eq(Courier::getBranchId, branchId)
+                .orderByAsc(Courier::getId);
+        if (callerOrg != null && teamRole != null && !teamRole.isBlank()) {
+            query.eq(Courier::getOrganizationId, callerOrg);
+        }
+        List<CourierResponse> responses = new ArrayList<>();
+        for (Courier courier : courierMapper.selectList(query)) {
+            responses.add(toCourier(courier));
+        }
+        return responses;
     }
 
     @Transactional
@@ -308,6 +334,8 @@ public class FleetService {
         CourierResponse response = new CourierResponse();
         response.setId(courier.getId());
         response.setUserId(courier.getUserId());
+        response.setOrganizationId(courier.getOrganizationId());
+        response.setBranchId(courier.getBranchId());
         response.setEmployeeNo(courier.getEmployeeNo());
         response.setPhone(courier.getPhone());
         response.setActive(courier.getActive());
