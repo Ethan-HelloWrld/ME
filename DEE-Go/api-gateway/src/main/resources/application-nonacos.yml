@@ -12,6 +12,7 @@ spring:
               - uri: ${USER_SERVICE_URL:http://localhost:8081}
             shipment-service:
               - uri: ${SHIPMENT_SERVICE_URL:http://localhost:8082}
+              - uri: ${SHIPMENT_SERVICE_URL_2:http://localhost:8082}
             tracking-service:
               - uri: ${TRACKING_SERVICE_URL:http://localhost:8083}
             warehouse-service:

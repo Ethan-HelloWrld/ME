@@ -103,10 +103,10 @@ We will add to this list as we go. Order is not a promise of the next slice.
 **Accounts and product, still open**
 
 - Plan limits are written and not enforced. Payment is later. Small books, opens the label, and tracks. Growing also opens a branch, invites people, posts a day report, and sends customer email. Larger also registers a webhook.
-- Load balancing. One container per service today. The gateway uses a fixed address, and each service calls the others at one URL. A normal startup leaves Nacos off. Spreading calls across more than one copy of a service is not built.
+- Load balancing. Shipment is two copies on the gateway list. Written and still needs a rebuild. Port 8082 and service-to-service calls stay on the first copy. Nacos stays off until that check passes.
 - Stop times, failure reasons, delay minutes, the shift trail, dock wait, and van load. `test-shipment-tracking.sh`, `test-operations.sh`, and `test-chat.sh` passed after the rebuild on 2026-12-12. The full suite has not been re-run.
 - Activity log. Written and compiled. Rebuild the gateway, the account service, shipment, tracking, routing, fleet, warehouse, and the AI service, then run `test-activity.sh`.
-- Ready and held bookings. Written and compiled. Rebuild shipment and tracking, then run `test-pickup.sh`.
+- Ready and held bookings. `test-shipment-tracking.sh` and `test-pickup.sh` passed on 2026-12-12.
 - Partner API `/partner/v1` (book, label, track, reschedule).
 - Label bytes instead of a stub path.
 - A model call inside `understand()` so other wording maps onto the actions the services already have.
@@ -121,9 +121,22 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 ## Changelog
 
+### 2026-12-12 14:39 (UTC+8) — two shipment copies behind the gateway
+
+**Status:** The code is in the tree. Rebuild the shipment image and the gateway, then start `shipment-service-2`, before the check.
+
+**What it does**
+
+- The gateway's shipment list has `shipment-service` and `shipment-service-2`. A booking through the gateway can land on either. The reply header `X-Deego-Instance` names the copy.
+- Port 8082 is only the first copy. Tracking and the other services still call that copy. Nacos stays off.
+
+**Verified**
+
+- `mvn -pl shipment-service,api-gateway -am -DskipTests compile` succeeded. `docker compose config` accepted the file. `bash -n` passed on `test-balance.sh`. The containers are not rebuilt yet.
+
 ### 2026-12-12 14:24 (UTC+8) — a booking is ready or held
 
-**Status:** The code is in the tree. Rebuild shipment and tracking before the suite checks it.
+**Status:** Rebuilt. `test-shipment-tracking.sh` and `test-pickup.sh` passed.
 
 **What it does**
 
@@ -133,7 +146,7 @@ We will add to this list as we go. Order is not a promise of the next slice.
 
 **Verified**
 
-- `mvn -pl shipment-service,tracking-service -am -DskipTests compile` succeeded. `bash -n` passed on `test-pickup.sh`. The containers are not rebuilt yet.
+- After the rebuild, `test-shipment-tracking.sh` and `test-pickup.sh` passed.
 
 ### 2026-12-12 10:29 (UTC+8) — an activity log names who did what
 
@@ -945,12 +958,12 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-12 14:24 UTC+8)
+## Current snapshot (as of 2026-12-12 14:39 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | The suite passed 2026-12-12 through the operations checks. The activity log and ready/held bookings are compiled and still need a rebuild. Plan limits are not enforced. Load balancing is not built. |
+| Runnable & tested live | The suite passed 2026-12-12 through ready and held bookings. Two shipment copies are compiled and still need a rebuild. Nacos is off. Plan limits are not enforced. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
@@ -985,7 +998,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. The branch work passed on 2026-12-12. Next check is the shipment and tracking rebuild, then `test-pickup.sh`. The activity log still needs its own rebuild if that has not been run. Load balancing stays on the list.
+The working list is **To-do** at the top of this file. Ready and held bookings passed on 2026-12-12. Next check is the shipment and gateway rebuild, then `test-balance.sh`. Nacos stays off until that passes.
 
 ---
 

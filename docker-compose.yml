@@ -108,6 +108,7 @@ services:
       SPRING_PROFILES_ACTIVE: nonacos
       USER_SERVICE_URL: http://user-service:8081
       SHIPMENT_SERVICE_URL: http://shipment-service:8082
+      SHIPMENT_SERVICE_URL_2: http://shipment-service-2:8082
       TRACKING_SERVICE_URL: http://tracking-service:8083
       WAREHOUSE_SERVICE_URL: http://warehouse-service:8084
       FLEET_SERVICE_URL: http://fleet-service:8085
@@ -116,6 +117,11 @@ services:
       AI_AGENT_SERVICE_URL: http://ai-agent-service:8088
       ANALYTICS_SERVICE_URL: http://analytics-service:8089
       SIMULATION_SERVICE_URL: http://simulation-service:8090
+    depends_on:
+      mysql:
+        condition: service_healthy
+      shipment-service-2:
+        condition: service_healthy
     ports:
       - "127.0.0.1:8080:8080"
 
@@ -140,6 +146,7 @@ services:
 
   shipment-service:
     <<: *app
+    image: deego-shipment-service
     build:
       <<: *app-build
       args:
@@ -147,10 +154,39 @@ services:
     environment:
       <<: *db-env
       PORT: 8082
+      DEEGO_INSTANCE: shipment-1
       DB_URL: "jdbc:mysql://mysql:3306/shipment_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
       USER_SERVICE_URL: http://user-service:8081
     ports:
       - "127.0.0.1:8082:8082"
+
+  # Second copy of shipment. No host port: 8082 stays on the first copy.
+  # The gateway list has both addresses. Other services still call the first copy.
+  shipment-service-2:
+    image: deego-shipment-service
+    pull_policy: never
+    environment:
+      <<: *db-env
+      PORT: 8082
+      DEEGO_INSTANCE: shipment-2
+      DB_URL: "jdbc:mysql://mysql:3306/shipment_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+      USER_SERVICE_URL: http://user-service:8081
+    depends_on:
+      mysql:
+        condition: service_healthy
+      shipment-service:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://localhost:$${PORT}/actuator/health > /dev/null",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    restart: unless-stopped
 
   tracking-service:
     <<: *app
