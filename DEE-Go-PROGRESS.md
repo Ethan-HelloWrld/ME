@@ -111,6 +111,7 @@ We will add to this list as we go. Order is not a promise of the next slice.
 - Label PDF. `test-label.sh` passed on 2026-12-12. `GET /labels/{trackingNo}.pdf` returns the page.
 - Chat model. `test-chat.sh` passed on 2026-12-12 with `AI_API_KEY` empty. A set key may choose a parcel lookup, late today, or neither. The wording match stays when the key is empty.
 - Live chat. Written. Rebuild `ai-agent-service`, then run `test-chat.sh`. Leave `AI_API_KEY` empty. A follow-up can say "it", confirm a cancel or a release, and stop with "that's all".
+- Which courier has the most stops left. Written. Rebuild `routing-service` and `ai-agent-service`, then run `test-chat.sh`. Leave `AI_API_KEY` empty.
 - Road geometry. The derived day read already asks the other services. The stored day report stays the numbers the caller posts.
 
 **Out of this pass until we say otherwise**
@@ -121,6 +122,20 @@ We will add to this list as we go. Order is not a promise of the next slice.
 ---
 
 ## Changelog
+
+### 2026-12-13 16:24 (UTC+8) — which courier has the most stops left
+
+**Status:** Written. Rebuild `routing-service` and `ai-agent-service`, then run `test-chat.sh`. Leave `AI_API_KEY` empty.
+
+**What it does**
+
+- `GET /routes/pending?day=` counts stops that are not done and not skipped, on every route that day. It returns the courier with the most. A tie goes to the smaller courier id. A day with none returns an empty courier and zero.
+- Chat treats the words "stops left" like "late today". The replies are `Courier {id} has 1 stop left, the most today.`, `Courier {id} has {n} stops left, the most today.`, and `No courier has stops left today.`
+- A set key may choose that action. The model does not write the reply. `GUIDE` and `PREPARE` stay the fixed sentences. A chat that already ended stays finished.
+
+**Verified**
+
+- `mvn -pl routing-service,ai-agent-service -am -DskipTests compile` succeeded. `bash -n` passed on `test-chat.sh`. The containers are not rebuilt yet.
 
 ### 2026-12-12 16:33 (UTC+8) — one chat can stay on a parcel
 
@@ -1033,18 +1048,18 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ---
 
-## Current snapshot (as of 2026-12-12 16:33 UTC+8)
+## Current snapshot (as of 2026-12-13 16:24 UTC+8)
 
 | Item | State |
 |---|---|
 | Repo layout | `ME/` → `DEE-Go/` + `frontend/` |
-| Runnable & tested live | The chat model call passed on 2026-12-12 with the key empty. A follow-up that stays on the same parcel is written and not rebuilt yet. Plan limits are not enforced. |
+| Runnable & tested live | Chat can stay on one parcel. Which courier has the most stops left is written and not rebuilt yet. Plan limits are not enforced. |
 | Warehouse | Arrive and sort code compiles. |
 | Notification | A stored scan writes an in-app `WS` message. A partner webhook is signed and POSTed. A reachable failure can be retried up to 3 times. |
 | Routing | Stop list and map payload are in the tree. |
 | Fleet | Courier, vehicle, shift, live GPS, and the breakdown report are in the tree. |
 | AI plan | Approving a plan records the decision. Applying an approved plan replaces the courier's route. The paste is in the tree. |
-| Chat | `ANSWER` returns a named parcel's status and today's late count. The same chat can say "it", then confirm a cancel or a release, then stop. An empty key keeps the wording match. `GUIDE` and `PREPARE` stay fixed replies. |
+| Chat | `ANSWER` returns a parcel's status, today's late count, and which courier has the most stops left. The same chat can say "it", then confirm a cancel or a release, then stop. An empty key keeps the wording match. `GUIDE` and `PREPARE` stay fixed replies. |
 | Proposed route | Applying a proposal supersedes the live route and stores a delay message. The paste is in the tree. |
 | Analytics | One set of daily counts is in the tree. Recording the same day replaces them. |
 | Simulation | `POST /simulations` stores the demo beats. `POST /simulations/live` books a real parcel and leaves a pending plan. Both pastes are in the tree. |
@@ -1073,7 +1088,7 @@ curl -s -X POST http://localhost:8081/auth/login \
 
 ## Next up
 
-The working list is **To-do** at the top of this file. A live chat about one parcel is written. Next check is an `ai-agent-service` rebuild, then `test-chat.sh`, with `AI_API_KEY` left empty. Plan limits stay unenforced.
+The working list is **To-do** at the top of this file. Which courier has the most stops left is written. Next check is a rebuild of `routing-service` and `ai-agent-service`, then `test-chat.sh`, with `AI_API_KEY` left empty. Plan limits stay unenforced.
 
 ---
 

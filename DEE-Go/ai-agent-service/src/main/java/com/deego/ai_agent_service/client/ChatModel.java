@@ -28,13 +28,15 @@ public class ChatModel {
 
     private static final Logger log = LoggerFactory.getLogger(ChatModel.class);
     private static final Set<String> ACTIONS = Set.of(
-            "SHIPMENT_STATUS", "LATE_TODAY", "CANCEL", "RELEASE", "CONFIRM", "DECLINE", "DONE", "NONE");
+            "SHIPMENT_STATUS", "LATE_TODAY", "MOST_STOPS_LEFT", "CANCEL", "RELEASE", "CONFIRM", "DECLINE", "DONE", "NONE");
     private static final String INSTRUCTIONS = ""
             + "Reply with one JSON object and no other text. "
             + "Use {\"action\":\"SHIPMENT_STATUS\",\"trackingNo\":\"...\"} when the user asks about one parcel. "
             + "The number looks like DG, then 8 digits, a hyphen, and 4 digits. "
             + "Use the number in the message, or the parcel already mentioned when they say it or that parcel. "
             + "Use {\"action\":\"LATE_TODAY\"} when they ask how many deliveries are late today, "
+            + "including other wording for that same question. "
+            + "Use {\"action\":\"MOST_STOPS_LEFT\"} when they ask which courier has the most stops left, "
             + "including other wording for that same question. "
             + "Use {\"action\":\"CANCEL\",\"trackingNo\":\"...\"} when they want that parcel cancelled. "
             + "Use {\"action\":\"RELEASE\",\"trackingNo\":\"...\"} when they want that parcel released. "

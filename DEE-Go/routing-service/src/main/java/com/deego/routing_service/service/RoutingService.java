@@ -9,6 +9,7 @@ import com.deego.routing_service.dto.ActualStopRequest;
 import com.deego.routing_service.dto.CreateProposalRequest;
 import com.deego.routing_service.dto.CreateRouteRequest;
 import com.deego.routing_service.dto.MapResponse;
+import com.deego.routing_service.dto.MostPendingResponse;
 import com.deego.routing_service.dto.MapStopResponse;
 import com.deego.routing_service.dto.NotifyRequest;
 import com.deego.routing_service.dto.ProposalResponse;
@@ -25,6 +26,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -136,6 +138,47 @@ public class RoutingService {
             }
         }
         response.setWeightKg(weight);
+        return response;
+    }
+
+    public MostPendingResponse mostPending(LocalDate day) {
+        if (day == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Day is required");
+        }
+        Map<Long, Integer> pendingByCourier = new HashMap<>();
+        List<DeliveryRoute> routes = routeMapper.selectList(
+                new LambdaQueryWrapper<DeliveryRoute>().eq(DeliveryRoute::getServiceDate, day));
+        for (DeliveryRoute route : routes) {
+            if (route.getCourierId() == null) {
+                continue;
+            }
+            int pending = 0;
+            List<RouteStop> stops = stopMapper.selectList(
+                    new LambdaQueryWrapper<RouteStop>().eq(RouteStop::getRouteId, route.getId()));
+            for (RouteStop stop : stops) {
+                String status = stop.getStopStatus() == null ? "PENDING" : stop.getStopStatus();
+                if (!"DONE".equals(status) && !"SKIPPED".equals(status)) {
+                    pending++;
+                }
+            }
+            pendingByCourier.merge(route.getCourierId(), pending, Integer::sum);
+        }
+        Long winner = null;
+        int most = 0;
+        for (Map.Entry<Long, Integer> entry : pendingByCourier.entrySet()) {
+            int count = entry.getValue();
+            if (count <= 0) {
+                continue;
+            }
+            if (winner == null || count > most || (count == most && entry.getKey() < winner)) {
+                winner = entry.getKey();
+                most = count;
+            }
+        }
+        MostPendingResponse response = new MostPendingResponse();
+        response.setDay(day);
+        response.setCourierId(winner);
+        response.setPendingStops(winner == null ? 0 : most);
         return response;
     }
 
