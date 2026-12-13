@@ -3,7 +3,8 @@ import { AuthScreen } from './AuthScreen';
 import { RealShipmentsView } from './RealShipmentsView';
 import { authApi } from '../services/authApi';
 import { sessionStore } from '../services/session';
-import { API_BASE_URL } from '../config/env';
+import { ArrowRight, ChevronRight, LayoutDashboard, LogOut, Package, ShieldCheck } from 'lucide-react';
+import { Brand, LogisticsVisual, calmError } from './WorkspaceUI';
 
 /** Real mode deliberately never mounts the demo workspace or its local data engine. */
 export function RealApp() {
@@ -15,7 +16,7 @@ export function RealApp() {
   async function logout() {
     setLoggingOut(true); setNotice('You have signed out of this tab.'); setPage('overview');
     try { await authApi.logout(); } catch (failure) {
-      setNotice(`The local session was cleared. Server logout could not be confirmed. ${failure instanceof Error ? failure.message : ''}`);
+      setNotice(`You are signed out of this tab. Server sign-out could not be confirmed. ${calmError(failure)}`);
     } finally { setLoggingOut(false); }
   }
   if (!session) return <>
@@ -23,24 +24,26 @@ export function RealApp() {
     <AuthScreen demoAccounts={[]} onBackendAuthenticated={(response) => { sessionStore.set(response); setPage('overview'); setNotice(''); return null; }} />
   </>;
   const scope = `${session.userId}:${session.organizationId}:${session.branchId}`;
-  return <div className="min-h-screen bg-canvas text-ink-900 lg:flex">
-    <aside aria-label="Real workspace navigation" className="bg-ink-950 text-white lg:w-60 lg:shrink-0 lg:sticky lg:top-0 lg:h-dvh p-5 space-y-5">
-      <div className="font-display font-bold text-xl border-l-4 border-signal-500 pl-3">DEE-Go</div>
-      <span className="badge-signal">Real mode · Phase 1</span>
-      <nav aria-label="Gateway workspace" className="flex gap-2 lg:flex-col">{[{id:'overview',label:'Overview'},{id:'shipments',label:'Shipments'}].map(({id,label}) => <button key={id} type="button" aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id as 'overview' | 'shipments')} className={`rounded-lg px-3 py-2.5 text-sm text-left ${page === id ? 'bg-signal-500 text-ink-950 font-semibold' : 'text-ink-300 hover:bg-ink-800'}`}>{label}</button>)}</nav>
-      <p className="hidden lg:block text-xs leading-relaxed text-ink-300">Only shipment reads are connected. Other operational modules remain available in Mock Mode.</p>
+  return <div className="real-shell">
+    <a href="#workspace-content" className="skip-link">Skip to content</a>
+    <aside aria-label="Real workspace navigation" className="workspace-sidebar">
+      <Brand inverse />
+      <div className="sidebar-mode"><span className="connection-dot"/>Real Mode<span>Read-only</span></div>
+      <nav aria-label="Gateway workspace"><p className="nav-group-label">Workspace</p>{[{id:'overview',label:'Overview',icon:LayoutDashboard},{id:'shipments',label:'Shipments',icon:Package}].map(({id,label,icon:Icon}) => <button key={id} type="button" aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id as 'overview' | 'shipments')} className={`workspace-nav-item ${page === id ? 'is-active' : ''}`}><Icon size={19}/><span>{label}</span>{page === id && <ChevronRight size={16}/>}</button>)}</nav>
+      <div className="sidebar-note"><ShieldCheck size={20}/><strong>Explore with confidence</strong><p>View your branch’s shipments. Operational changes are unavailable in this workspace.</p></div>
+      <div className="sidebar-footer">DEE-Go <span>Phase 1</span></div>
     </aside>
-    <div className="min-w-0 flex-1">
-      <header className="bg-white border-b border-line p-4 sm:px-6 flex flex-wrap items-center justify-between gap-3">
-        <nav aria-label="Workspace breadcrumb" className="text-sm">{page === 'overview' ? <span aria-current="page">Overview</span> : <><button type="button" onClick={() => navigate('overview')} className="underline underline-offset-4">Overview</button><span aria-hidden="true"> / </span><span aria-current="page">Shipments</span></>}</nav>
-        <div className="flex flex-wrap items-center gap-3 min-w-0"><span className="text-xs break-all">{session.email}</span><button type="button" onClick={logout} disabled={loggingOut} className="btn-secondary btn-sm">{loggingOut ? 'Signing out…' : 'Log out'}</button></div>
+    <div className="workspace-body">
+      <header className="workspace-topbar">
+        <nav aria-label="Workspace breadcrumb"><button type="button" onClick={() => navigate('overview')}>Workspace</button><ChevronRight size={14}/><span aria-current="page">{page === 'overview' ? 'Overview' : 'Shipments'}</span></nav>
+        <div className="workspace-account"><span className="account-avatar" aria-hidden="true">{session.email.charAt(0).toUpperCase()}</span><div><span className="account-email">{session.email}</span><span className="account-role">{session.role.toLowerCase()}</span></div><button type="button" onClick={logout} disabled={loggingOut} className="logout-button"><LogOut size={16}/><span>{loggingOut ? 'Signing out…' : 'Log out'}</span></button></div>
       </header>
-      <main className="mx-auto w-full max-w-6xl p-4 sm:p-6 lg:p-8">
-        {page === 'overview' ? <div className="space-y-5">
-          <div><h1 className="text-2xl font-bold">Gateway workspace</h1><p className="mt-2 text-sm text-ink-700">Your session is restored for this tab. Open Shipments to request real data from the gateway.</p></div>
-          <section aria-label="Authenticated session" className="card p-5"><h2 className="font-semibold">Account and scope</h2><dl className="grid gap-4 mt-4 sm:grid-cols-3 text-sm">{[['Role',session.role],['Organization ID',session.organizationId ?? 'Not provided'],['Branch ID',session.branchId ?? 'Not provided'],['Team ID',session.teamId ?? 'Not provided'],['Plan',session.plan ?? 'Not provided'],['Email verified',session.emailVerified == null ? 'Not provided' : session.emailVerified ? 'Yes' : 'No']].map(([label,value]) => <div key={label}><dt className="text-xs text-ink-700">{label}</dt><dd className="mt-1 font-medium">{value}</dd></div>)}</dl></section>
-          <button type="button" onClick={() => navigate('shipments')} className="card w-full text-left p-6 border-l-4 border-l-signal-500 hover:border-ink-700"><h2 className="text-lg font-semibold">Open Shipments</h2><p className="mt-2 text-sm text-ink-700">Search the branch manifest and inspect a parcel’s current details.</p><span className="block mt-3 text-sm font-semibold underline underline-offset-4">View real shipment list</span></button>
-          <p className="text-xs text-ink-700 break-all">Gateway: {API_BASE_URL}. Real-mode records are never replaced with sample data. Session tokens use per-tab sessionStorage for this class demo.</p>
+      <main id="workspace-content" className="workspace-content" tabIndex={-1}>
+        {page === 'overview' ? <div className="overview-page">
+          <div className="page-heading"><div><p className="context-label">Your branch workspace</p><h1>Ready for a clearer view.</h1><p>Find a parcel, check its status and see what comes next.</p></div><span className="mode-label"><span className="connection-dot"/>Real Mode</span></div>
+          <section className="overview-feature"><div><span className="feature-icon"><Package size={25}/></span><h2>Every shipment.<br/>One place to look.</h2><p>Open your branch manifest to search real shipments and inspect delivery details.</p><button type="button" onClick={() => navigate('shipments')} className="btn-amber">Open Shipments<ArrowRight size={17}/></button></div><div className="overview-art"><LogisticsVisual/><span>From origin to destination, with clarity.</span></div></section>
+          <section aria-label="Authenticated session" className="workspace-panel scope-panel"><div className="section-heading"><h2>Your workspace</h2><span className="badge-neutral">Authenticated account</span></div><dl className="scope-grid">{[['Role',session.role],['Organization ID',session.organizationId ?? 'Not provided'],['Branch ID',session.branchId ?? 'Not provided'],['Team ID',session.teamId ?? 'Not provided'],['Plan',session.plan ?? 'Not provided'],['Email verified',session.emailVerified == null ? 'Not provided' : session.emailVerified ? 'Yes' : 'No']].map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section>
+          <p className="workspace-footnote"><ShieldCheck size={16}/>Read-only access. Your branch assignment determines which shipments you can see.</p>
         </div> : <RealShipmentsView key={scope} session={session} />}
       </main>
     </div>

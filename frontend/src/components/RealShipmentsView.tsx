@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
+import { ArrowLeft, ArrowRight, LockKeyhole, Package, RefreshCw, Search, X } from 'lucide-react';
+import { calmError, EmptyPanel, FailurePanel, LoadingPanel } from './WorkspaceUI';
+import { PickupBadge, ShipmentDetail, ShipmentStatus, ShipmentSummary } from './ShipmentPresentation';
 import type { AuthSession } from '../types/auth';
 import { shipmentApi } from '../services/shipmentApi';
 import { adaptShipment, STATUS_LABELS, type ShipmentPresentation } from '../services/shipmentAdapter';
 
-function ErrorState({ message, retry }: { message: string; retry: () => void }) {
-  return <div role="alert" className="card border-red-200 p-6 space-y-3"><h2 className="font-semibold text-red-700">Unable to load shipments</h2><p className="text-sm text-ink-700">{message}</p><button type="button" onClick={retry} className="btn-primary btn-sm">Retry</button></div>;
-}
 export function RealShipmentsView({ session }: { session: AuthSession }) {
   const [rows, setRows] = useState<ShipmentPresentation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -28,7 +28,7 @@ export function RealShipmentsView({ session }: { session: AuthSession }) {
     shipmentApi.list(session.branchId!, controller.signal).then((data) => {
       if (!controller.signal.aborted) setRows(data.map(adaptShipment));
     }).catch((failure: unknown) => {
-      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'The request failed.');
+      if (!controller.signal.aborted) setError(calmError(failure));
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [hasScope, session.branchId, attempt]);
@@ -40,7 +40,7 @@ export function RealShipmentsView({ session }: { session: AuthSession }) {
     shipmentApi.get(trackingNo, controller.signal).then((data) => {
       if (!controller.signal.aborted) setDetail(adaptShipment(data));
     }).catch((failure: unknown) => {
-      if (!controller.signal.aborted) setDetailError(failure instanceof Error ? failure.message : 'The request failed.');
+      if (!controller.signal.aborted) setDetailError(calmError(failure));
     }).finally(() => { if (!controller.signal.aborted) setDetailLoading(false); });
     return () => controller.abort();
   }, [trackingNo, detailAttempt]);
@@ -49,25 +49,29 @@ export function RealShipmentsView({ session }: { session: AuthSession }) {
     && [row.trackingNo, String(row.id), row.recipientName, row.recipientAddress, row.senderName, row.externalOrderNo].some((value) => value.toLowerCase().includes(search.trim().toLowerCase())));
   function openDetail(value: string) { setDetail(null); setDetailLoading(true); setDetailError(null); setTrackingNo(value); window.scrollTo({ top: 0 }); }
   function back() { setTrackingNo(null); setDetail(null); setDetailError(null); }
-  const heading = trackingNo ? 'Shipment detail' : 'Shipments';
-  return <div className="space-y-5">
-    {trackingNo && <nav aria-label="Shipment breadcrumb" className="flex flex-wrap gap-2 text-sm"><button type="button" onClick={back} className="underline underline-offset-4">Back to Shipments</button><span aria-hidden="true">/</span><span aria-current="page" className="break-all">{trackingNo}</span></nav>}
-    <div><h1 className="text-2xl font-bold text-ink-900">{heading}</h1><p className="mt-1 text-sm text-ink-700">{trackingNo ? 'Read the details returned by the gateway for this parcel.' : 'Search and inspect real shipments assigned to your branch.'}</p></div>
-    <div className="rounded-lg border-l-4 border-signal-500 bg-signal-100 p-4 text-sm text-ink-900"><strong>Read-only integration.</strong> Creation, editing, scans, status changes, tracking history and labels are not connected in this phase.</div>
-    {!hasScope ? <div role="alert" className="card p-6"><h2 className="font-semibold">Branch assignment required</h2><p className="text-sm mt-2 text-ink-700">Your session must include an organization and branch before shipments can be loaded. Ask your team owner to check your account, then sign in again.</p></div>
+  const clearFilters = () => { setSearch(''); setStatus(''); setPickup(''); };
+  const hasFilters = !!(search || status || pickup);
+  return <div className="shipments-page">
+    {trackingNo && <button type="button" onClick={back} className="back-button"><ArrowLeft size={17}/>Back to Shipments</button>}
+    <div className="page-heading"><div><p className="context-label">Branch {session.branchId ?? 'Not provided'} manifest</p><h1>{trackingNo ? 'Shipment detail' : 'Shipments'}</h1><p>{trackingNo ? 'The current status and delivery details for this parcel.' : 'A clear view of your parcels, from first booking to final delivery.'}</p></div>{!trackingNo && hasScope && <button type="button" onClick={() => setAttempt(n => n + 1)} disabled={loading} className="btn-secondary"><RefreshCw size={16} className={loading ? 'loading-spin' : ''}/>Refresh list</button>}</div>
+    <div className="read-only-note"><LockKeyhole size={15}/><span>{trackingNo ? 'Read-only record. Shipment changes are unavailable in this workspace.' : 'Read-only workspace. Open a shipment to inspect its details.'}</span></div>
+    {!hasScope ? <section role="alert" className="workspace-panel empty-panel"><Package size={28}/><h2>Branch assignment required</h2><p>Ask your team owner to assign an organization and branch, then sign in again.</p></section>
     : trackingNo ? <>
-      {detailLoading && <p role="status" className="card p-6">Loading shipment detail…</p>}
-      {detailError && <ErrorState message={detailError} retry={() => { setDetailLoading(true); setDetailAttempt((n) => n + 1); }} />}
-      {!detailLoading && !detailError && detail && <>
-        <section className="card p-5 space-y-3"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-mono font-bold break-all">{detail.trackingNo}</h2><span className={detail.status.className}>{detail.status.label}</span></div><div className="flex flex-wrap gap-3 text-sm"><span>Pickup: <strong>{detail.pickup}</strong></span><span>Shipment ID: {detail.id}</span><span>Branch ID: {detail.branchId ?? 'Not provided'}</span></div>{detail.pickup === 'HELD' && <p className="text-sm bg-signal-100 rounded-lg p-3">Hold reason: {detail.holdReason}</p>}</section>
-        <div className="grid gap-4 md:grid-cols-2">{[{title:'Recipient',name:detail.recipientName,address:detail.recipientAddress,phone:detail.recipientPhone},{title:'Sender',name:detail.senderName,address:detail.senderAddress,phone:detail.senderPhone}].map((person) => <section key={person.title} className="card p-5"><h2 className="font-semibold">{person.title}</h2><dl className="mt-3 space-y-3 text-sm">{[['Name',person.name],['Address',person.address],['Phone',person.phone]].map(([label,value]) => <div key={label}><dt className="text-xs text-ink-700">{label}</dt><dd className="mt-1 break-words">{value}</dd></div>)}</dl></section>)}</div>
-        <section className="card p-5"><h2 className="font-semibold">Delivery timing and parcel details</h2><p className="text-xs text-ink-700 mt-1">Times are shown as supplied by the server, without a timezone conversion.</p><dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 text-sm">{[['Promised start',detail.promisedStart],['Promised end',detail.promisedEnd],['Estimated arrival',detail.currentEta],['Created',detail.createdAt],['Delivered',detail.deliveredAt],['Weight',detail.weight],['External order',detail.externalOrderNo],['Organization ID',detail.organizationId ?? 'Not provided'],['Notes',detail.notes]].map(([label,value]) => <div key={label}><dt className="text-xs text-ink-700">{label}</dt><dd className="mt-1 break-words">{value}</dd></div>)}</dl></section>
-      </>}
+      {detailLoading && <LoadingPanel detail/>}
+      {detailError && <FailurePanel title="Shipment detail unavailable" message={detailError} retry={() => { setDetailLoading(true); setDetailAttempt(n => n + 1); }}/>}
+      {!detailLoading && !detailError && detail && <ShipmentDetail shipment={detail}/>}
     </> : <>
-      <section aria-label="Shipment filters" className="card p-4 grid gap-3 sm:grid-cols-3"><label className="sm:col-span-3 lg:col-span-1"><span className="field-label">Search shipments</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tracking number, recipient or address" className="field-input" /></label><label><span className="field-label">Delivery status</span><select value={status} onChange={(event) => setStatus(event.target.value)} className="field-input"><option value="">All delivery statuses</option>{Object.entries(STATUS_LABELS).map(([code,label]) => <option key={code} value={code}>{label}</option>)}</select></label><label><span className="field-label">Pickup state</span><select value={pickup} onChange={(event) => setPickup(event.target.value)} className="field-input"><option value="">All pickup states</option><option value="READY">READY</option><option value="HELD">HELD</option></select></label></section>
-      {loading ? <p role="status" className="card p-6">Loading shipments…</p> : error ? <ErrorState message={error} retry={() => { setLoading(true); setAttempt((n) => n + 1); }} /> : rows.length === 0 ? <section className="card p-8"><h2 className="font-semibold">No shipments in this branch</h2><p className="mt-2 text-sm text-ink-700">The gateway returned an empty list. No sample records have been added.</p><button type="button" onClick={() => setAttempt((n) => n + 1)} className="btn-secondary btn-sm mt-4">Reload shipments</button></section> : <>
-        <p role="status" className="text-xs text-ink-700">Showing {filtered.length} of {rows.length} shipments · Branch {session.branchId}</p>
-        {filtered.length === 0 ? <section className="card p-6"><p>No shipments match these filters.</p><button type="button" onClick={() => { setSearch(''); setStatus(''); setPickup(''); }} className="btn-secondary btn-sm mt-3">Clear filters</button></section> : <div className="card overflow-hidden"><div role="region" aria-label="Real shipment results; scroll for more columns" tabIndex={0} className="overflow-x-auto"><table className="w-full min-w-[680px] text-left text-sm"><caption className="text-left p-4 border-b border-line text-xs text-ink-700">Select a tracking number to request its current detail.</caption><thead className="bg-canvas text-xs text-ink-700"><tr>{['Tracking number','Delivery status','Pickup','Recipient','Estimated arrival'].map((name) => <th key={name} scope="col" className="p-3">{name}</th>)}</tr></thead><tbody className="divide-y divide-line">{filtered.map((row) => <tr key={row.id} className="hover:bg-canvas"><td className="p-3"><button type="button" onClick={() => openDetail(row.trackingNo)} className="font-mono text-xs font-semibold underline underline-offset-4">{row.trackingNo}</button></td><td className="p-3"><span className={row.status.className}>{row.status.label}</span></td><td className="p-3"><span className={row.pickup === 'HELD' ? 'badge-signal' : 'badge-neutral'}>{row.pickup}</span></td><td className="p-3">{row.recipientName}<span className="block text-xs text-ink-700 max-w-64 break-words">{row.recipientAddress}</span></td><td className="p-3 whitespace-nowrap text-xs tabular-nums">{row.currentEta}</td></tr>)}</tbody></table></div></div>}
+      {!loading && !error && <ShipmentSummary rows={rows}/>}
+      <section aria-label="Shipment filters" className="workspace-panel filter-panel">
+        <div className="filter-fields"><label className="search-field"><span className="field-label">Search shipments</span><span className="search-input"><Search size={18}/><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Tracking number, name or address" className="field-input"/></span></label><label><span className="field-label">Delivery status</span><select value={status} onChange={event => setStatus(event.target.value)} className="field-input"><option value="">All delivery statuses</option>{Object.entries(STATUS_LABELS).map(([code,label]) => <option key={code} value={code}>{label}</option>)}</select></label><label><span className="field-label">Pickup state</span><select value={pickup} onChange={event => setPickup(event.target.value)} className="field-input"><option value="">All pickup states</option><option value="READY">READY</option><option value="HELD">HELD</option></select></label></div>
+        <div className="filter-footer"><p role="status">{loading ? 'Loading your branch manifest…' : error ? 'The manifest could not be loaded.' : <><strong>{filtered.length}</strong> of {rows.length} shipments</>}</p><button type="button" onClick={clearFilters} disabled={!hasFilters} className="text-button"><X size={14}/>Clear filters</button></div>
+      </section>
+      {loading ? <LoadingPanel/> : error ? <FailurePanel title="Shipment list unavailable" message={error} retry={() => { setLoading(true); setAttempt(n => n + 1); }}/>
+      : rows.length === 0 ? <EmptyPanel title="Your branch has no shipments yet" action={() => setAttempt(n => n + 1)} label="Reload shipments">When shipments are available for this branch, they will appear here.</EmptyPanel>
+      : filtered.length === 0 ? <EmptyPanel title="No matching shipments" action={clearFilters} label="Clear filters">Try a different tracking number, recipient or delivery status.</EmptyPanel>
+      : <>
+        <div className="workspace-panel shipment-table-wrap"><table className="shipment-table"><caption className="sr-only">Branch shipments. Select a tracking number to open shipment detail.</caption><thead><tr><th scope="col">Tracking number</th><th scope="col">Recipient</th><th scope="col">Delivery status</th><th scope="col">Pickup</th><th scope="col">Promised delivery</th><th scope="col"><span className="sr-only">Open detail</span></th></tr></thead><tbody>{filtered.map(row => <tr key={row.id}><td><button type="button" onClick={() => openDetail(row.trackingNo)} className="tracking-link">{row.trackingNo}</button><span className="table-subtext">Shipment #{row.id}</span></td><td><strong className="recipient-name">{row.recipientName}</strong><span className="table-subtext recipient-address">{row.recipientAddress}</span></td><td><ShipmentStatus shipment={row}/></td><td><PickupBadge value={row.pickup}/></td><td className="date-cell">{row.promisedEnd}</td><td><ArrowRight size={16} aria-hidden="true"/></td></tr>)}</tbody></table></div>
+        <div className="shipment-mobile-list">{filtered.map(row => <button type="button" key={row.id} className="shipment-mobile-card" onClick={() => openDetail(row.trackingNo)}><span className="mobile-tracking"><strong>{row.trackingNo}</strong><ArrowRight size={17}/></span><span className="mobile-statuses"><ShipmentStatus shipment={row}/><span>Pickup <PickupBadge value={row.pickup}/></span></span><span className="mobile-recipient">{row.recipientName}</span><span className="table-subtext">{row.recipientAddress}</span><span className="mobile-promised">Promised delivery <strong>{row.promisedEnd}</strong></span></button>)}</div>
       </>}
     </>}
   </div>;
