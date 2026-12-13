@@ -117,7 +117,7 @@ export function DemoWalkthroughBar({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
             {phase === 'running' && (
               <>
                 <button
