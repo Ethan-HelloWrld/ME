@@ -1,0 +1,283 @@
+# Standalone, opt-in, isolated local stack. Never combine with docker-compose.yml.
+name: deego-professor-demo
+x-env: &env
+  NACOS_ENABLED: "true"
+  NACOS_ADDR: nacos:8848
+  SPRING_CLOUD_NACOS_DISCOVERY_FAIL_FAST: "false"
+  SPRING_PROFILES_ACTIVE: professor-demo
+  JWT_SECRET: ${PROFESSOR_JWT_SECRET:?Run the PowerShell startup script}
+  DB_USER: root
+  DB_PASSWORD: ${PROFESSOR_DB_PASSWORD:?Run the PowerShell startup script}
+  SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "3"
+  SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: "1"
+  MYBATIS_PLUS_CONFIGURATION_LOG_IMPL: org.apache.ibatis.logging.nologging.NoLoggingImpl
+  LOGGING_LEVEL_COM_DEEGO_USER: INFO
+  JAVA_TOOL_OPTIONS: "-Xmx128m -XX:ActiveProcessorCount=2"
+  DEEGO_MAIL_FROM: ""
+  AWS_ACCESS_KEY_ID: ""
+  AWS_SECRET_ACCESS_KEY: ""
+  TURNSTILE_SECRET: ""
+  AI_API_KEY: ""
+  AI_BASE_URL: ""
+  USER_SERVICE_URL: http://user-service:8081
+  SHIPMENT_SERVICE_URL: http://shipment-service:8082
+  SHIPMENT_SERVICE_URL_2: http://shipment-service-2:8082
+  TRACKING_SERVICE_URL: http://tracking-service:8083
+  WAREHOUSE_SERVICE_URL: http://warehouse-service:8084
+  FLEET_SERVICE_URL: http://fleet-service:8085
+  ROUTING_SERVICE_URL: http://routing-service:8086
+  NOTIFICATION_SERVICE_URL: http://notification-service:8087
+  AI_AGENT_SERVICE_URL: http://ai-agent-service:8088
+  ANALYTICS_SERVICE_URL: http://analytics-service:8089
+  SPRING_DATA_REDIS_HOST: redis
+x-app: &app
+  profiles: [professor-demo]
+  networks: [isolated]
+  labels:
+    com.deego.professor-demo: isolated-v1
+    com.deego.professor-run: ${PROFESSOR_RUN_ID:?Run the PowerShell startup script}
+  restart: "no"
+  healthcheck:
+    test: [CMD-SHELL, "curl -fsS http://localhost:$$PORT/actuator/health >/dev/null"]
+    interval: 10s
+    timeout: 5s
+    retries: 30
+    start_period: 60s
+services:
+  mysql:
+    profiles: [professor-demo]
+    labels:
+      com.deego.professor-demo: isolated-v1
+      com.deego.professor-run: ${PROFESSOR_RUN_ID:?Run the PowerShell startup script}
+    image: mysql:8.0
+    networks: [isolated]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${PROFESSOR_DB_PASSWORD:?Run the PowerShell startup script}
+      MYSQL_ROOT_HOST: "%"
+    ports: ["127.0.0.1:13307:3306"]
+    tmpfs: ["/var/lib/mysql:size=1g"]
+    volumes: ["./guard.sql:/docker-entrypoint-initdb.d/00-guard.sql:ro"]
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysqladmin ping -h 127.0.0.1 -u root --silent']
+      interval: 5s
+      timeout: 5s
+      retries: 40
+  redis:
+    profiles: [professor-demo]
+    labels:
+      com.deego.professor-demo: isolated-v1
+      com.deego.professor-run: ${PROFESSOR_RUN_ID:?Run the PowerShell startup script}
+    image: redis:7-alpine
+    networks: [isolated]
+    command: [redis-server, --save, "", --appendonly, "no"]
+  nacos-db:
+    profiles: [professor-demo]
+    labels:
+      com.deego.professor-demo: isolated-v1
+      com.deego.professor-run: ${PROFESSOR_RUN_ID:?Run the PowerShell startup script}
+    image: mysql:8.0
+    networks: [isolated]
+    environment:
+      MYSQL_PWD: ${PROFESSOR_DB_PASSWORD:?Run the PowerShell startup script}
+    volumes:
+      - ../nacos/mysql-schema.sql:/schema.sql:ro
+      - ../nacos/init-db.sh:/init-db.sh:ro
+    entrypoint: ["/bin/bash", "/init-db.sh"]
+    depends_on:
+      mysql: {condition: service_healthy}
+  nacos:
+    profiles: [professor-demo]
+    labels:
+      com.deego.professor-demo: isolated-v1
+      com.deego.professor-run: ${PROFESSOR_RUN_ID:?Run the PowerShell startup script}
+    image: nacos/nacos-server:v2.4.3
+    networks: [isolated]
+    environment:
+      MODE: standalone
+      NACOS_AUTH_ENABLE: "false"
+      SPRING_DATASOURCE_PLATFORM: mysql
+      MYSQL_SERVICE_HOST: mysql
+      MYSQL_SERVICE_PORT: "3306"
+      MYSQL_SERVICE_DB_NAME: nacos
+      MYSQL_SERVICE_USER: root
+      MYSQL_SERVICE_PASSWORD: ${PROFESSOR_DB_PASSWORD:?Run the PowerShell startup script}
+      JVM_XMS: 128m
+      JVM_XMX: 384m
+      JVM_XMN: 128m
+    ports: ["127.0.0.1:8848:8848", "127.0.0.1:9848:9848"]
+    depends_on:
+      nacos-db: {condition: service_completed_successfully}
+    healthcheck:
+      test: [CMD-SHELL, "curl -fsS http://localhost:8848/nacos/v1/console/health/readiness >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 40
+  user-service:
+    <<: *app
+    image: deego-professor-user-service
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args: {SERVICE: user-service}
+    environment:
+      <<: *env
+      PORT: "8081"
+      DB_URL: "jdbc:mysql://mysql:3306/user_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+    ports: ["127.0.0.1:8081:8081"]
+    depends_on:
+      mysql: {condition: service_healthy}
+      nacos: {condition: service_healthy}
+  shipment-service:
+    <<: *app
+    image: deego-professor-shipment-service
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args: {SERVICE: shipment-service}
+    environment:
+      <<: *env
+      PORT: "8082"
+      DB_URL: "jdbc:mysql://mysql:3306/shipment_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+      DEEGO_INSTANCE: professor-shipment-1
+    ports: ["127.0.0.1:8082:8082"]
+    depends_on:
+      mysql: {condition: service_healthy}
+      nacos: {condition: service_healthy}
+  shipment-service-2:
+    <<: *app
+    image: deego-professor-shipment-service
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args: {SERVICE: shipment-service}
+    environment:
+      <<: *env
+      PORT: "8082"
+      DB_URL: "jdbc:mysql://mysql:3306/shipment_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+      DEEGO_INSTANCE: professor-shipment-2
+    ports: ["127.0.0.1:8092:8082"]
+    depends_on:
+      mysql: {condition: service_healthy}
+      nacos: {condition: service_healthy}
+  tracking-service:
+    <<: *app
+    image: deego-professor-tracking-service
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args: {SERVICE: tracking-service}
+    environment:
+      <<: *env
+      PORT: "8083"
+      DB_URL: "jdbc:mysql://mysql:3306/tracking_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+    ports: ["127.0.0.1:8083:8083"]
+    depends_on:
+      mysql: {condition: service_healthy}
+      nacos: {condition: service_healthy}
+  warehouse-service:
+    <<: *app
+    image: deego-professor-warehouse-service
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args: {SERVICE: warehouse-service}
+    environment:
+      <<: *env
+      PORT: "8084"
+      DB_URL: "jdbc:mysql://mysql:3306/warehouse_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+    ports: ["127.0.0.1:8084:8084"]
+    depends_on:
+      mysql: {condition: service_healthy}
+      nacos: {condition: service_healthy}
+  fleet-service:
+    <<: *app
+    image: deego-professor-fleet-service
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args: {SERVICE: fleet-service}
+    environment:
+      <<: *env
+      PORT: "8085"
+      DB_URL: "jdbc:mysql://mysql:3306/fleet_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+    ports: ["127.0.0.1:8085:8085"]
+    depends_on:
+      mysql: {condition: service_healthy}
+      nacos: {condition: service_healthy}
+  routing-service:
+    <<: *app
+    image: deego-professor-routing-service
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args: {SERVICE: routing-service}
+    environment:
+      <<: *env
+      PORT: "8086"
+      DB_URL: "jdbc:mysql://mysql:3306/routing_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+    ports: ["127.0.0.1:8086:8086"]
+    depends_on:
+      mysql: {condition: service_healthy}
+      nacos: {condition: service_healthy}
+  notification-service:
+    <<: *app
+    image: deego-professor-notification-service
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args: {SERVICE: notification-service}
+    environment:
+      <<: *env
+      PORT: "8087"
+      DB_URL: "jdbc:mysql://mysql:3306/notification_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+    ports: ["127.0.0.1:8087:8087"]
+    depends_on:
+      mysql: {condition: service_healthy}
+      nacos: {condition: service_healthy}
+  ai-agent-service:
+    <<: *app
+    image: deego-professor-ai-agent-service
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args: {SERVICE: ai-agent-service}
+    environment:
+      <<: *env
+      PORT: "8088"
+      DB_URL: "jdbc:mysql://mysql:3306/ai_agent_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+    ports: ["127.0.0.1:8088:8088"]
+    depends_on:
+      mysql: {condition: service_healthy}
+      nacos: {condition: service_healthy}
+  analytics-service:
+    <<: *app
+    image: deego-professor-analytics-service
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args: {SERVICE: analytics-service}
+    environment:
+      <<: *env
+      PORT: "8089"
+      DB_URL: "jdbc:mysql://mysql:3306/analytics_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+    ports: ["127.0.0.1:8089:8089"]
+    depends_on:
+      mysql: {condition: service_healthy}
+      nacos: {condition: service_healthy}
+  api-gateway:
+    <<: *app
+    image: deego-professor-api-gateway
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args: {SERVICE: api-gateway}
+    environment:
+      <<: *env
+      PORT: "8080"
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      mysql: {condition: service_healthy}
+      nacos: {condition: service_healthy}
+networks:
+  isolated:
+    internal: true

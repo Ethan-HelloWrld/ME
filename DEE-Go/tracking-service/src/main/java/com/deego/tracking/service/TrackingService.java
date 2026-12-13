@@ -55,6 +55,31 @@ public class TrackingService {
         this.objectMapper = objectMapper;
     }
 
+    public void checkAccess(String trackingNo, Long org, Long branch, String team, boolean write) {
+        if (org == null && branch == null && team == null) return; // Private service calls.
+        if (org == null || branch == null || team == null)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Organization and branch are required");
+        try {
+            Map<String, Object> row = shipmentClient.scopedGet(trackingNo, org, branch, team);
+            if (!(row.get("organizationId") instanceof Number organization) || organization.longValue() != org
+                    || ((write || !"OWNER".equals(team)) && (!(row.get("branchId") instanceof Number recordBranch)
+                        || recordBranch.longValue() != branch)))
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Shipment is outside scope");
+        } catch (FeignException ex) {
+            throw shipmentError(ex);
+        }
+    }
+
+    private ResponseStatusException shipmentError(FeignException ex) {
+        return switch (ex.status()) {
+            case 400 -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid shipment transition");
+            case 403 -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Shipment is outside scope");
+            case 404 -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Shipment not found");
+            case 409 -> new ResponseStatusException(HttpStatus.CONFLICT, "Shipment cannot accept this scan");
+            default -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Shipment service unavailable");
+        };
+    }
+
     @Transactional
     public TrackingEventResponse record(RecordEventRequest req) {
         String type = req.getEventType().trim().toUpperCase(Locale.ROOT);
@@ -161,10 +186,10 @@ public class TrackingService {
             }
         } catch (ResponseStatusException ex) {
             throw ex;
-        } catch (FeignException.NotFound ex) {
-            log.warn("No shipment {} yet, recording the pickup anyway", trackingNo);
+        } catch (FeignException ex) {
+            throw shipmentError(ex);
         } catch (Exception ex) {
-            log.warn("Could not read shipment {}: {}", trackingNo, ex.toString());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Shipment service unavailable");
         }
     }
 
@@ -177,10 +202,10 @@ public class TrackingService {
             }
         } catch (ResponseStatusException ex) {
             throw ex;
-        } catch (FeignException.NotFound ex) {
-            log.warn("No shipment {} yet, recording the scan anyway", trackingNo);
+        } catch (FeignException ex) {
+            throw shipmentError(ex);
         } catch (Exception ex) {
-            log.warn("Could not read shipment {}: {}", trackingNo, ex.toString());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Shipment service unavailable");
         }
     }
 
@@ -194,8 +219,10 @@ public class TrackingService {
             body.put("status", shipmentStatus);
             body.put("occurredAt", event.getOccurredAt().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
             shipmentClient.updateStatus(event.getTrackingNo(), body);
+        } catch (FeignException ex) {
+            throw shipmentError(ex);
         } catch (Exception ex) {
-            log.warn("Could not update shipment {} to {}: {}", event.getTrackingNo(), shipmentStatus, ex.toString());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Shipment service unavailable");
         }
     }
 

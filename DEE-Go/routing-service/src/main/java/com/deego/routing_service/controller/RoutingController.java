@@ -110,9 +110,11 @@ public class RoutingController {
     @PostMapping("/proposals/{id}/apply")
     public ProposalResponse apply(
             @PathVariable Long id,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
             @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole,
             @RequestHeader(value = "X-Deego-User-Id", required = false) Long userId) {
-        ProposalResponse response = routingService.apply(id);
+        ProposalResponse response = routingService.apply(id, teamRole, branchId, organizationId);
         activityLog.record(response.getOrganizationId(), response.getBranchId(), userId, teamRole,
                 "APPLY_PROPOSAL", "ROUTE", String.valueOf(response.getId()), "Applied proposal " + response.getId());
         return response;

@@ -33,6 +33,7 @@ public class TrackingController {
             @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
             @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole,
             @RequestHeader(value = "X-Deego-User-Id", required = false) Long userId) {
+        trackingService.checkAccess(request.getTrackingNo(), organizationId, branchId, teamRole, true);
         TrackingEventResponse response = trackingService.record(request);
         String detail = response.getEventType() + " " + response.getTrackingNo();
         if ("FAILED".equals(response.getEventType()) && response.getFailureReason() != null) {
@@ -44,7 +45,11 @@ public class TrackingController {
     }
 
     @GetMapping("/{trackingNo}")
-    public List<TrackingEventResponse> history(@PathVariable String trackingNo) {
+    public List<TrackingEventResponse> history(@PathVariable String trackingNo,
+            @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
+            @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long branchId,
+            @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
+        trackingService.checkAccess(trackingNo, organizationId, branchId, teamRole, false);
         return trackingService.history(trackingNo);
     }
 }

@@ -305,6 +305,14 @@ public class RoutingService {
     }
 
     @Transactional
+    public ProposalResponse apply(Long id, String teamRole, Long callerBranch, Long callerOrg) {
+        ProposedRoute proposal = requireProposal(id);
+        assertSameOrganization(callerOrg, proposal.getOrganizationId());
+        BranchScope.checkWrite(teamRole, callerBranch, proposal.getBranchId());
+        return apply(id);
+    }
+
+    @Transactional
     public ProposalResponse apply(Long id) {
         ProposedRoute proposal = requireProposal(id);
         StoredProposal stored = readStored(proposal);

@@ -77,6 +77,10 @@ public class AccessTokenFilter implements GlobalFilter, Ordered {
         Long branchId = branchId(claims);
         String teamRole = teamRole(claims);
         Long userId = userId(claims);
+        if (path.startsWith("/api/ai/plans")
+                && (orgId == null || branchId == null || teamRole == null)) {
+            return reject(exchange, HttpStatus.FORBIDDEN);
+        }
         String jti = claims.getId();
         if (jti == null || jti.isBlank()) {
             return chain.filter(stamp(exchange, role, orgId, branchId, teamRole, userId));
@@ -106,6 +110,11 @@ public class AccessTokenFilter implements GlobalFilter, Ordered {
     }
 
     private boolean allowed(HttpMethod method, String path, String role) {
+        // Applying a recovery proposal changes live operations: staff may prepare,
+        // but only a manager may authorize the change.
+        if (HttpMethod.POST.equals(method) && path.matches("/api/routes/proposals/[^/]+/apply")) {
+            return "MANAGER".equals(role);
+        }
         if (HttpMethod.POST.equals(method) && "/api/fleet/couriers/relocate".equals(path)) {
             return false;
         }
