@@ -7,7 +7,7 @@ import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, process.cwd(), '');
-  const apiTarget = env.VITE_API_BASE_URL || 'http://localhost:8081';
+  const apiTarget = env.VITE_API_BASE_URL || 'http://localhost:8080';
   return {
     plugins: [
       react(),
@@ -85,10 +85,9 @@ export default defineConfig(({mode}) => {
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
-      // Dev only: forward auth calls to user-service so the browser stays
-      // same-origin (user-service has no CORS configuration).
+      // Dev only: forward /api unchanged to the gateway (no prefix rewriting).
       proxy: {
-        '/auth/': {target: apiTarget, changeOrigin: true},
+        '/api/': {target: apiTarget, changeOrigin: true},
       },
     },
   };

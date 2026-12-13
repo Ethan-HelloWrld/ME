@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { USE_MOCK_API } from '../config/env';
 import { DEMO_ACCOUNTS } from '../data/seedData';
-import { AuthApiError, authApi } from '../services/authApi';
+import { authApi } from '../services/authApi';
 import {
   AuthResponse,
   PASSWORD_MAX_LENGTH,
@@ -17,12 +17,13 @@ import {
 } from '../types/auth';
 import { DemoAccount, UserRole } from '../types/logistics';
 import { PWAInstallButton } from './PWAInstallButton';
+import { Brand, LogisticsVisual, PasswordInput, calmError } from './WorkspaceUI';
 
 interface AuthScreenProps {
   demoAccounts: DemoAccount[];
-  onSelectAccount: (account: DemoAccount) => void;
-  onEnterReceiverTracking: () => void;
-  onSignUpAccount: (
+  onSelectAccount?: (account: DemoAccount) => void;
+  onEnterReceiverTracking?: () => void;
+  onSignUpAccount?: (
     name: string,
     email: string,
     organization: string,
@@ -54,14 +55,20 @@ export function AuthScreen({
   const [signUpName, setSignUpName] = useState('');
   const [signUpEmail, setSignUpEmail] = useState('');
   const [signUpPassword, setSignUpPassword] = useState('');
-  const [signUpOrg, setSignUpOrg] = useState('Sahara Deliveries');
+  const [signUpOrg, setSignUpOrg] = useState(mock ? 'Sahara Deliveries' : '');
   const [signUpRole, setSignUpRole] = useState<'manager' | 'courier'>('manager');
   const [signUpError, setSignUpError] = useState<string | null>(null);
 
-  const errorText = (err: unknown) =>
-    err instanceof AuthApiError
-      ? err.message
-      : 'Something went wrong. Please try again.';
+  const errorText = calmError;
+  const [fieldIssues, setFieldIssues] = useState<Record<string, string>>({});
+  const showFieldIssue = (event: React.InvalidEvent<HTMLFormElement>) => {
+    const field = event.target as HTMLInputElement;
+    setFieldIssues(previous => ({ ...previous, [field.id]: field.validity.typeMismatch ? 'Enter a valid email address.' : field.validity.tooShort || field.validity.tooLong ? 'Check the password length shown above.' : 'Please complete this field.' }));
+  };
+  const clearFieldIssue = (event: React.FormEvent<HTMLFormElement>) => {
+    const field = event.target as HTMLInputElement;
+    if (field.id) setFieldIssues(previous => ({ ...previous, [field.id]: '' }));
+  };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -93,7 +100,7 @@ export function AuthScreen({
       return;
     }
     setLoginError(null);
-    onSelectAccount(match);
+    onSelectAccount?.(match);
   };
 
   const handleSignUpSubmit = async (e: React.FormEvent) => {
@@ -136,7 +143,7 @@ export function AuthScreen({
       return;
     }
     setSignUpError(null);
-    onSignUpAccount(
+    onSignUpAccount?.(
       signUpName.trim(),
       signUpEmail.trim(),
       signUpOrg.trim(),
@@ -153,18 +160,10 @@ export function AuthScreen({
   };
 
   return (
-    <div className="min-h-screen bg-canvas text-ink-900 flex flex-col justify-between p-4 sm:p-8">
+    <div className="auth-shell">
       <header className="max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="font-display text-2xl font-bold tracking-tight text-ink-900 border-l-4 border-signal-500 pl-3">
-            DEE-Go
-          </div>
-          <div className="text-xs text-slate-500">
-            Delivery workspace ·{' '}
-            <strong className="text-slate-800">Sahara Deliveries</strong>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <Brand />
+        {mock && <div className="flex flex-wrap items-center gap-2.5">
           <PWAInstallButton label="Install Courier PWA" />
           <button
             type="button"
@@ -174,53 +173,44 @@ export function AuthScreen({
             <Search className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
             <span>Track a parcel</span>
           </button>
-        </div>
+        </div>}
       </header>
 
-      <main className="max-w-6xl w-full mx-auto my-8 sm:my-12 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-start">
+      <main className="auth-layout">
         {/* Dispatch identity and workspace overview */}
-        <section className="order-2 lg:order-1 lg:col-span-5 rounded-2xl bg-ink-950 text-white p-6 sm:p-8 lg:py-10 space-y-8">
+        <section className="auth-story">
           <div className="flex items-center gap-3 text-ink-300 text-sm">
             <Truck className="h-5 w-5 text-signal-500" aria-hidden="true" />
-            Sahara Deliveries
+            {mock ? 'Sahara Deliveries' : 'Read-only shipment workspace'}
           </div>
           <div>
-            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight leading-tight text-balance">
-              Every parcel. Every stop. One clear view.
-            </h1>
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight leading-tight text-balance">
+              A clearer journey.
+              For every parcel.
+            </h2>
             <p className="text-sm text-ink-300 mt-4 leading-relaxed">
-              Keep your branches, couriers, and deliveries moving together across Sunport Metro.
+              {mock ? 'Keep your branches, couriers, and deliveries moving together across Sunport Metro.' : 'Sign in through the gateway to view your branch’s shipment manifest.'}
             </p>
           </div>
-          <div className="hidden lg:block divide-y divide-ink-800">
-            {[
-              { Icon: Building2, title: 'Manage the dispatch floor', detail: 'Register shipments, assign routes, and review delivery risks.' },
-              { Icon: Truck, title: 'Take the route with you', detail: 'Scan parcels, follow stops, and capture proof of delivery.' },
-              { Icon: Search, title: 'Keep receivers informed', detail: 'Track a parcel, view delivery updates, or request a new time.' },
-            ].map(({ Icon, title, detail }) => (
-              <div key={title} className="flex gap-4 py-4">
-                <Icon className="h-5 w-5 shrink-0 text-signal-500 mt-0.5" aria-hidden="true" />
-                <div><h2 className="text-sm font-semibold">{title}</h2><p className="text-xs leading-relaxed text-ink-300 mt-1">{detail}</p></div>
-              </div>
-            ))}
-          </div>
+          <LogisticsVisual />
+          <div className="auth-story-caption"><span>See the status.</span><span>Understand the next step.</span></div>
           {mock ? (
             <div className="text-xs leading-relaxed text-ink-900 bg-signal-100 rounded-lg p-4">
-              <strong>Demo Notice:</strong> Explore with sample accounts. Sign-in is simulated; delivery data stays in this browser. GPS, email, and notifications are simulated.
+              <strong>Demo Mode.</strong> Explore sample accounts and simulated delivery workflows in this browser.
             </div>
           ) : (
             <div className="text-xs text-ink-700 bg-emerald-50 border border-emerald-200 rounded-lg p-3">
-              <strong>Live sign-in:</strong> Accounts are verified by the DEE-Go user service. Operations data in the workspace is still sample data for now.
+              <strong>Real Mode.</strong> Sign in to view your branch’s real shipments with read-only access.
             </div>
           )}
         </section>
 
         {/* Right: Auth Card */}
-        <section className="order-1 lg:order-2 lg:col-span-7 card p-5 sm:p-8 space-y-6">
+        <section className="auth-form-panel space-y-6">
           <div>
-            <span className="badge-signal">{mock ? 'Demo workspace' : 'Team workspace'}</span>
-            <h2 className="text-2xl font-bold tracking-tight mt-3">{authTab === 'signup' ? 'Create your account' : authTab === 'login' ? 'Log in to DEE-Go' : 'Choose your workspace'}</h2>
-            <p className="text-sm text-ink-700 mt-2">{authTab === 'signup' ? 'Choose your role and enter your team details to open your workspace.' : authTab === 'login' ? 'Sign in with your team email. Managers start on the dispatch dashboard.' : 'Choose a sample account to explore dispatch operations or courier deliveries.'}</p>
+            <span className="mode-label">{mock ? 'Demo Mode' : 'Real Mode'}</span>            <p className="mode-explanation">{mock ? 'Sample accounts and simulated workflows, stored in this browser.' : 'Your real branch shipments, with read-only access.'}</p>
+            <h1 className="text-2xl font-bold tracking-tight mt-3">{authTab === 'signup' ? 'Create your account' : authTab === 'login' ? 'Log in to DEE-Go' : 'Choose your workspace'}</h1>
+            <p className="text-sm text-ink-700 mt-2">{authTab === 'signup' ? 'Set up your account and team workspace.' : authTab === 'login' ? (mock ? 'Sign in with your team email. Managers start on the dispatch dashboard.' : 'Sign in with your work email to view real shipments.') : 'Choose a sample account to explore dispatch operations or courier deliveries.'}</p>
           </div>
           <div
             role="group"
@@ -281,7 +271,7 @@ export function AuthScreen({
                     <button
                       key={acc.id}
                       type="button"
-                      onClick={() => onSelectAccount(acc)}
+                      onClick={() => onSelectAccount?.(acc)}
                       className={`w-full text-left p-4 rounded-xl border transition-colors flex items-center justify-between gap-3 ${acc.role === 'manager' ? 'border-ink-900 bg-canvas hover:bg-signal-100' : 'border-line hover:border-ink-700 hover:bg-canvas'}`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
@@ -330,18 +320,16 @@ export function AuthScreen({
           )}
 
           {authTab === 'login' && (
-            <form onSubmit={handleLoginSubmit} className="space-y-4">
+            <form onSubmit={handleLoginSubmit} onInvalid={showFieldIssue} onInput={clearFieldIssue} className="space-y-4 auth-form">
               {loginError && (
-                <div role="alert" className="alert-error">
-                  {loginError}
-                </div>
+                <div role="alert" className="auth-error"><strong>Unable to sign in</strong><p>{loginError}</p><button type="submit" disabled={submitting} className="text-button">Retry sign-in</button></div>
               )}
               <div>
                 <label htmlFor="login-email" className="field-label">
                   {mock ? 'Demo account email' : 'Work email'}
                 </label>
                 <input
-                   id="login-email"
+                   id="login-email" aria-invalid={!!fieldIssues['login-email']} aria-describedby={fieldIssues['login-email'] ? 'login-email-issue' : undefined}
                    type="email"
                   required
                   value={loginEmail}
@@ -350,14 +338,14 @@ export function AuthScreen({
                   autoComplete="email"
                   className="field-input"
                 />
+                {fieldIssues['login-email'] && <p id="login-email-issue" className="field-error" role="alert">{fieldIssues['login-email']}</p>}
               </div>
               <div>
                 <label htmlFor="login-password" className="field-label">
                   {mock ? 'Demo passphrase (any value)' : 'Password'}
                 </label>
-                <input
-                   id="login-password"
-                   type="password"
+                <PasswordInput
+                   id="login-password" aria-invalid={!!fieldIssues['login-password']} aria-describedby={fieldIssues['login-password'] ? 'login-password-issue' : undefined}
                   required
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
@@ -365,6 +353,7 @@ export function AuthScreen({
                   autoComplete={mock ? 'off' : 'current-password'}
                   className="field-input"
                 />
+                {fieldIssues['login-password'] && <p id="login-password-issue" className="field-error" role="alert">{fieldIssues['login-password']}</p>}
               </div>
               {mock && (
               <div className="flex flex-wrap gap-1.5 text-[11px]">
@@ -393,16 +382,15 @@ export function AuthScreen({
                     ? 'Sign In to Demo Account'
                     : 'Sign In'}
               </button>
+              {!mock && <p className="auth-session-note">Session expired? Sign in again to continue securely.</p>}
             </form>
           )}
 
           {authTab === 'signup' && (
-            <form onSubmit={handleSignUpSubmit} className="space-y-4">
-              <p className="text-xs text-ink-700">All fields are required. Choose Manager for the dispatch workspace or Courier for delivery tasks.</p>
+            <form onSubmit={handleSignUpSubmit} onInvalid={showFieldIssue} onInput={clearFieldIssue} className="space-y-4 auth-form">
+              <p className="text-xs text-ink-700">All fields are required. Your role determines your account access.</p>
               {signUpError && (
-                <div role="alert" className="alert-error">
-                  {signUpError}
-                </div>
+                <div role="alert" className="auth-error"><strong>Account could not be created</strong><p>{signUpError}</p><button type="submit" disabled={submitting} className="text-button">Retry registration</button></div>
               )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -410,7 +398,7 @@ export function AuthScreen({
                     Full Name
                   </label>
                   <input
-                     id="register-name"
+                     id="register-name" aria-invalid={!!fieldIssues['register-name']} aria-describedby={fieldIssues['register-name'] ? 'register-name-issue' : undefined}
                      type="text"
                     required
                     value={signUpName}
@@ -419,6 +407,7 @@ export function AuthScreen({
                     placeholder="e.g. Jordan Lee"
                     className="field-input"
                   />
+                {fieldIssues['register-name'] && <p id="register-name-issue" className="field-error" role="alert">{fieldIssues['register-name']}</p>}
                 </div>
                 <div>
                   <label htmlFor="register-role" className="field-label">
@@ -443,7 +432,7 @@ export function AuthScreen({
                   Delivery Company / Team Name
                 </label>
                 <input
-                   id="register-company"
+                   id="register-company" aria-invalid={!!fieldIssues['register-company']} aria-describedby={fieldIssues['register-company'] ? 'register-company-issue' : undefined}
                    type="text"
                   required
                   value={signUpOrg}
@@ -452,31 +441,32 @@ export function AuthScreen({
                   placeholder="e.g. Sahara Deliveries"
                   className="field-input"
                 />
+                {fieldIssues['register-company'] && <p id="register-company-issue" className="field-error" role="alert">{fieldIssues['register-company']}</p>}
               </div>
               <div>
                 <label htmlFor="register-email" className="field-label">
                   Email Address
                 </label>
                 <input
-                   id="register-email"
+                   id="register-email" aria-invalid={!!fieldIssues['register-email']} aria-describedby={fieldIssues['register-email'] ? 'register-email-issue' : undefined}
                    type="email"
                   required
                   value={signUpEmail}
                   onChange={(e) => setSignUpEmail(e.target.value)}
                   disabled={submitting}
                   autoComplete="email"
-                  placeholder="jordan@saharadeliveries.demo"
+                  placeholder="you@company.com"
                   className="field-input"
                 />
+                {fieldIssues['register-email'] && <p id="register-email-issue" className="field-error" role="alert">{fieldIssues['register-email']}</p>}
               </div>
               {!mock && (
                 <div>
                   <label htmlFor="register-password" className="field-label">
                     Password ({PASSWORD_MIN_LENGTH}–{PASSWORD_MAX_LENGTH} characters)
                   </label>
-                  <input
-                     id="register-password"
-                     type="password"
+                  <PasswordInput
+                     id="register-password" aria-invalid={!!fieldIssues['register-password']} aria-describedby={fieldIssues['register-password'] ? 'register-password-issue' : undefined}
                     required
                     minLength={PASSWORD_MIN_LENGTH}
                     maxLength={PASSWORD_MAX_LENGTH}
@@ -486,6 +476,7 @@ export function AuthScreen({
                     autoComplete="new-password"
                     className="field-input"
                   />
+                {fieldIssues['register-password'] && <p id="register-password-issue" className="field-error" role="alert">{fieldIssues['register-password']}</p>}
                 </div>
               )}
               <button
@@ -509,7 +500,7 @@ export function AuthScreen({
       </main>
 
       <footer className="max-w-6xl w-full mx-auto text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-line">
-        <span>DEE-Go Delivery Platform · Sahara Deliveries Demo</span>
+        <span>DEE-Go Delivery Platform · {mock ? 'Sahara Deliveries Demo' : 'Gateway workspace'}</span>
         <span>Branches, routes, and deliveries in one workspace</span>
       </footer>
     </div>

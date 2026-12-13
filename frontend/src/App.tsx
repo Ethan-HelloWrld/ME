@@ -14,6 +14,9 @@ import {
   Warehouse,
   X,
 } from 'lucide-react';
+import { USE_MOCK_API } from './config/env';
+import { RealApp } from './components/RealApp';
+import { Brand } from './components/WorkspaceUI';
 import { AuthScreen } from './components/AuthScreen';
 import { BranchesView } from './components/BranchesView';
 import { CourierApp } from './components/CourierApp';
@@ -71,6 +74,10 @@ function readInitialTrackParam(): string {
 }
 
 export default function App() {
+  return USE_MOCK_API ? <MockApp /> : <RealApp />;
+}
+
+function MockApp() {
   const initialTrack = readInitialTrackParam();
   const [state, setState] = useState<LogisticsState>(() => logisticsApi.loadState());
   const [demoAccounts, setDemoAccounts] = useState<DemoAccount[]>(DEMO_ACCOUNTS);
@@ -373,15 +380,7 @@ export default function App() {
       branchId: uiRole === 'manager' ? state.branches[0]?.id : undefined,
       courierId: uiRole === 'courier' ? state.couriers[0]?.id : undefined,
     };
-    setAuthSession({
-      accessToken: res.accessToken,
-      tokenType: res.tokenType,
-      userId: res.userId,
-      email: res.email,
-      role: res.role,
-      organizationId: res.organizationId,
-      plan: res.plan,
-    });
+    setAuthSession({ ...res });
     setActiveAccount(account);
     setActiveRole(uiRole);
     setActiveSection('operations');
@@ -537,9 +536,7 @@ export default function App() {
                 onClick={() => navigateTo('operations')}
                 className="text-left focus-visible:outline-2 focus-visible:outline-signal-500 rounded-sm"
               >
-                <span className="font-display text-xl font-bold tracking-tight text-white block leading-none border-l-4 border-signal-500 pl-3">
-                  DEE-Go
-                </span>
+                <Brand inverse />
                 <span className="text-[11px] text-ink-300 mt-2 block truncate max-w-[180px]">
                   Sahara · {activeAccount?.name || 'Team Manager'}
                 </span>
@@ -671,7 +668,7 @@ export default function App() {
                 aria-expanded={mobileNavOpen}
                 className="p-2 text-slate-600 hover:text-ink-900 rounded-lg hover:bg-slate-100 lg:hidden"
               >
-                <Menu className="w-5 h-5" />
+                <Menu className="w-5 h-5" /><span className="ml-2 text-xs font-medium">Menu</span>
               </button>
               <nav aria-label="Breadcrumb" className="min-w-0 text-xs text-ink-700">
                 <ol className="flex flex-wrap items-center gap-1.5">
