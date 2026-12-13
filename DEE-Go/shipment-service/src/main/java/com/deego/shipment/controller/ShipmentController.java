@@ -54,10 +54,12 @@ public class ShipmentController {
     public List<ShipmentResponse> list(
             @RequestParam(required = false) Long branchId,
             @RequestParam(required = false) String pickup,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String search,
             @RequestHeader(value = "X-Deego-Organization-Id", required = false) Long organizationId,
             @RequestHeader(value = "X-Deego-Branch-Id", required = false) Long callerBranch,
             @RequestHeader(value = "X-Deego-Team-Role", required = false) String teamRole) {
-        return shipmentService.list(branchId, teamRole, callerBranch, organizationId, pickup);
+        return shipmentService.list(branchId, teamRole, callerBranch, organizationId, pickup, status, search);
     }
 
     @GetMapping("/summary")

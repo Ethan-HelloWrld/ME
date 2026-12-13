@@ -105,6 +105,26 @@ public class ShipmentService {
         return getByTrackingNo(trackingNo, teamRole, callerBranch, callerOrg);
     }
 
+    public List<ShipmentResponse> list(Long requestedBranch, String teamRole, Long callerBranch, Long callerOrg,
+            String pickup, String status, String search) {
+        String normalized = status == null || status.isBlank() ? null : status.trim().toUpperCase(Locale.ROOT);
+        if (normalized != null && !STATUSES.contains(normalized))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid status filter");
+        String term = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
+        if (term.length() > 128)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search is too long");
+        // Filter only after the existing organization/branch query; never search another tenant's rows.
+        return list(requestedBranch, teamRole, callerBranch, callerOrg, pickup).stream()
+                .filter(row -> normalized == null || normalized.equals(row.getStatus()))
+                .filter(row -> term.isEmpty() || searchable(row).contains(term)).toList();
+    }
+
+    private String searchable(ShipmentResponse row) {
+        return String.join(" ", java.util.Objects.toString(row.getTrackingNo(), ""),
+                java.util.Objects.toString(row.getExternalOrderNo(), ""),
+                java.util.Objects.toString(row.getRecipientName(), "")).toLowerCase(Locale.ROOT);
+    }
+
     private String nextTrackingNo() {
         // Example: DG20261205-4821
         String day = java.time.LocalDate.now()
@@ -179,6 +199,7 @@ public class ShipmentService {
         if (CLOSED.contains(shipment.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Shipment is closed");
         }
+        ShipmentTransitions.check(shipment.getStatus(), next);
         if ("OUT_FOR_DELIVERY".equals(next) && "HELD".equals(shipment.getPickup())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This parcel is held");
         }
