@@ -20,7 +20,7 @@ export default defineConfig(({mode}) => {
           name: 'DEE-Go · Sahara Deliveries',
           short_name: 'DEE-Go',
           description:
-            'Multi-role delivery management platform featuring the Sahara Deliveries demo workspace and installable courier terminal.',
+            'Last-mile delivery workspace for booking, warehouse, routes, and courier delivery.',
           theme_color: '#0f172a',
           background_color: '#f8fafc',
           display: 'standalone',

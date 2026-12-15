@@ -1,5 +1,5 @@
-/** Mock mode remains the default. VITE_* settings are public build configuration. */
-export const USE_MOCK_API = String(import.meta.env?.VITE_USE_MOCK_API ?? 'true').trim().toLowerCase() !== 'false';
+/** The gateway is the default. Set VITE_USE_MOCK_API=true for an empty local workspace. */
+export const USE_MOCK_API = String(import.meta.env?.VITE_USE_MOCK_API ?? 'false').trim().toLowerCase() === 'true';
 
 /** Gateway origin; endpoint paths include /api. Never put secrets in VITE_* variables. */
 export const API_BASE_URL = String(import.meta.env?.VITE_API_BASE_URL ?? 'http://localhost:8080').trim().replace(/\/+$/, '');
