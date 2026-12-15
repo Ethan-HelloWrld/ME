@@ -31,6 +31,25 @@ public class NotificationService {
         this.mailSender = mailSender;
     }
 
+    public void recordScan(String trackingNo, String eventType, String payloadJson) {
+        String templateKey = "SCAN_" + eventType.trim();
+        String target = trackingNo.trim();
+        Long existing = outboxMapper.selectCount(new LambdaQueryWrapper<NotificationOutbox>()
+                .eq(NotificationOutbox::getChannel, "WS")
+                .eq(NotificationOutbox::getTarget, target)
+                .eq(NotificationOutbox::getTemplateKey, templateKey)
+                .eq(NotificationOutbox::getPayloadJson, payloadJson));
+        if (existing != null && existing > 0) {
+            return;
+        }
+        CreateNotificationRequest request = new CreateNotificationRequest();
+        request.setChannel("WS");
+        request.setTarget(target);
+        request.setTemplateKey(templateKey);
+        request.setPayloadJson(payloadJson);
+        record(request);
+    }
+
     public NotificationResponse record(CreateNotificationRequest request) {
         String channel = request.getChannel().trim().toUpperCase(Locale.ROOT);
         if (!CHANNELS.contains(channel)) {

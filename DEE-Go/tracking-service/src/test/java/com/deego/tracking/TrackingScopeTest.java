@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import com.deego.tracking.client.*;
 import com.deego.tracking.mapper.TrackingEventMapper;
+import com.deego.tracking.messaging.StatusEventPublisher;
 import com.deego.tracking.service.TrackingService;
 import com.deego.tracking.dto.RecordEventRequest;
 import feign.FeignException;
@@ -17,7 +18,7 @@ class TrackingScopeTest {
     @Test void checksResourceOrganizationAndBranchBeforeScans() {
         var shipments=mock(ShipmentClient.class);
         var events=mock(TrackingEventMapper.class);
-        var service=new TrackingService(events,shipments,mock(NotificationClient.class),mock(RoutingClient.class),new ObjectMapper());
+        var service=new TrackingService(events,shipments,mock(NotificationClient.class),mock(RoutingClient.class),mock(StatusEventPublisher.class),new ObjectMapper());
         when(shipments.scopedGet("DG20261213-1001",1L,2L,"MANAGER"))
                 .thenReturn(Map.of("organizationId",9L,"branchId",2L));
         var error=assertThrows(ResponseStatusException.class,
@@ -29,7 +30,7 @@ class TrackingScopeTest {
     @Test void unavailableShipmentCannotProduceASuccessfulScan() {
         var shipments=mock(ShipmentClient.class);
         var events=mock(TrackingEventMapper.class);
-        var service=new TrackingService(events,shipments,mock(NotificationClient.class),mock(RoutingClient.class),new ObjectMapper());
+        var service=new TrackingService(events,shipments,mock(NotificationClient.class),mock(RoutingClient.class),mock(StatusEventPublisher.class),new ObjectMapper());
         var failure=mock(FeignException.class);
         when(failure.status()).thenReturn(-1);
         when(shipments.get("DG20261213-1001")).thenThrow(failure);

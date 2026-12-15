@@ -164,7 +164,7 @@ Bulk create, the partner API, and rate limits are not part of this table. They a
 
 ## Tracking
 
-**What it does.** Appends a scan and, when the shipment exists, moves its status. Each stored scan also writes an in-app `WS` notification whose template is `SCAN_` plus the event type.
+**What it does.** Appends a scan and, when the shipment exists, moves its status. Each stored scan publishes `parcel-status-changed`. Notification-service writes an in-app `WS` message whose template is `SCAN_` plus the event type. If the broker is down, tracking writes that message directly.
 
 **Requirements.** `trackingNo` and `eventType` are required. Event types that move the shipment:
 
@@ -436,6 +436,6 @@ Through the gateway, put `/api` in front of the path. Chat's "late today" uses t
 - Public register is not limited to owners. Login is not blocked on an unverified email.
 - Plan limits are written and not enforced. There is no payment step.
 - Nacos is up for the check on 2026-12-12. Its tables are in the existing MySQL. A normal compose up does not start it. The gateway asks the registry, and a scan can land on either shipment copy. The activity log and the other fixed calls stay on one address. The other services are one copy.
-- Road geometry, RocketMQ, and the frontend are not built. A live chat can follow one parcel through a confirmed cancel or release. That is written and still needs a rebuild before it is checked. The label PDF passed on 2026-12-12.
+- Road geometry and the frontend are not built. A stored scan publishes `parcel-status-changed` for the in-app message. A live chat can follow one parcel through a confirmed cancel or release. That is written and still needs a rebuild before it is checked. The label PDF passed on 2026-12-12.
 - `POST /analytics/days` still stores the numbers the caller sends. The derived read is separate.
 - Direct calls to ports 8082–8090 do not check the token. The gateway does.

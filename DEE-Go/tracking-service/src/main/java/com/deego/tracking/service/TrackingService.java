@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.deego.tracking.client.NotificationClient;
 import com.deego.tracking.client.RoutingClient;
 import com.deego.tracking.client.ShipmentClient;
+import com.deego.tracking.messaging.StatusEventPublisher;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.deego.tracking.domain.TrackingEvent;
@@ -41,17 +42,20 @@ public class TrackingService {
     private final ShipmentClient shipmentClient;
     private final NotificationClient notificationClient;
     private final RoutingClient routingClient;
+    private final StatusEventPublisher statusEventPublisher;
     private final ObjectMapper objectMapper;
 
     public TrackingService(TrackingEventMapper eventMapper,
                            ShipmentClient shipmentClient,
                            NotificationClient notificationClient,
                            RoutingClient routingClient,
+                           StatusEventPublisher statusEventPublisher,
                            ObjectMapper objectMapper) {
         this.eventMapper = eventMapper;
         this.shipmentClient = shipmentClient;
         this.notificationClient = notificationClient;
         this.routingClient = routingClient;
+        this.statusEventPublisher = statusEventPublisher;
         this.objectMapper = objectMapper;
     }
 
@@ -137,6 +141,9 @@ public class TrackingService {
     }
 
     private void notifyScan(TrackingEvent event) {
+        if (statusEventPublisher.publish(event)) {
+            return;
+        }
         try {
             Map<String, Object> body = new HashMap<>();
             body.put("trackingNo", event.getTrackingNo());

@@ -117,11 +117,19 @@ We will add to this list as we go. Order is not a promise of the next slice.
 **Out of this pass until we say otherwise**
 
 - Frontends.
-- RocketMQ. Cross-service calls stay direct HTTP.
 
 ---
 
 ## Changelog
+
+### 2026-12-15 11:00 (UTC+8) — scan events on RocketMQ, liveness ignores a slow Nacos
+
+**Status:** Written. Start the nameserver and broker, rebuild `tracking-service` and `notification-service`, then run `test-notification.sh`.
+
+**What it does**
+
+- A stored scan publishes `parcel-status-changed`. Notification-service writes the same in-app `WS` message. A second delivery of the same payload does not insert another row. If the broker is down, the scan still stands and the direct notification call is used.
+- Container health uses `/actuator/health/liveness`. A Nacos timeout on port 9848 no longer marks a live service unhealthy. Nacos stays on the `nacos` profile, with the same heap and ports.
 
 ### 2026-12-13 16:24 (UTC+8) — which courier has the most stops left
 
