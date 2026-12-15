@@ -392,3 +392,26 @@
   .detail-fields { grid-template-columns:1fr; }
   .tracking-title { font-size:20px; }
 }
+
+/* API workspace: readable forms and contextual handoffs. */
+.api-form { display:grid; gap:1rem; padding:1.5rem; }
+.api-form fieldset { border:0; padding:0; margin:0; min-width:0; }
+.api-form legend { font-weight:700; margin-bottom:1rem; }
+.api-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
+.api-form .field-label { display:grid; gap:.4rem; }
+.api-form textarea { min-height:6rem; }
+.api-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:1rem; }
+.api-cards article { padding:1rem; overflow-wrap:anywhere; }
+.api-next { margin-top:1.5rem; padding:1.5rem; }
+.api-action-card { display:grid; gap:.75rem; padding:1.5rem; text-align:left; cursor:pointer; }
+.api-action-card span { display:flex; align-items:center; gap:.5rem; }
+.api-selection { display:grid; gap:.75rem; max-height:22rem; overflow:auto; }
+.api-selection label,.api-option { display:flex; align-items:flex-start; gap:.75rem; padding:.75rem; }
+.api-limitation { padding:1rem; border-left:3px solid #d69a27; background:#faf7ef; }
+@media(max-width:767px) {
+ .api-form-grid { grid-template-columns:1fr; }
+ .workspace-sidebar .api-navigation { display:flex; flex-wrap:wrap; gap:.5rem; }
+ .api-navigation>div { display:flex; flex-wrap:wrap; gap:.25rem; }
+ .api-navigation .nav-group-label { width:100%; }
+ .api-form,.api-next { padding:1rem; }
+}

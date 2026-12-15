@@ -1,3 +1,4 @@
+import { retireLegacyOfflineState } from './offlineCleanup';
 import { REQUEST_BASE_URL } from '../config/env';
 import type { AuthSession } from '../types/auth';
 import { isSession, sessionStore, type SessionStore } from './session';
@@ -36,7 +37,7 @@ export function createHttpClient({ baseUrl = REQUEST_BASE_URL, fetcher = globalT
     const timer = setTimeout(abort, timeoutMs);
     try {
       const response = await fetcher(`${baseUrl}${path}`, {
-        method: options.method ?? 'GET',
+        method: options.method ?? 'GET', cache: 'no-store', credentials: 'omit',
         headers: { Accept: 'application/json', ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: options.body === undefined ? undefined : JSON.stringify(options.body), signal: controller.signal,
       });
@@ -94,6 +95,7 @@ export function createHttpClient({ baseUrl = REQUEST_BASE_URL, fetcher = globalT
   async function logout(): Promise<void> {
     const previous = store.get();
     store.clear(); // Always clear locally, including when the gateway cannot be reached.
+    void retireLegacyOfflineState();
     if (previous) await send<void>('/api/auth/logout', { method: 'POST', body: { refreshToken: previous.refreshToken } }, previous.accessToken);
   }
   return { request, refresh, logout };
