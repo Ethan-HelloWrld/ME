@@ -14,10 +14,12 @@ export default defineConfig(({mode}) => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
+        selfDestroying: true, // Replace previously installed offline shells with a retiring worker.
+        injectRegister: false,
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],
         manifest: {
           id: '/',
-          name: 'DEE-Go · Sahara Deliveries',
+          name: 'DEE-Go Delivery Operations',
           short_name: 'DEE-Go',
           description:
             'Last-mile delivery workspace for booking, warehouse, routes, and courier delivery.',
@@ -51,7 +53,7 @@ export default defineConfig(({mode}) => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),

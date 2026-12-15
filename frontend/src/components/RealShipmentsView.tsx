@@ -1,3 +1,4 @@
+import { parseScoped } from '../services/operationsApi';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, LockKeyhole, Package, RefreshCw, Search, X } from 'lucide-react';
 import { calmError, EmptyPanel, FailurePanel, LoadingPanel } from './WorkspaceUI';
@@ -6,7 +7,7 @@ import type { AuthSession } from '../types/auth';
 import { shipmentApi } from '../services/shipmentApi';
 import { adaptShipment, STATUS_LABELS, type ShipmentPresentation } from '../services/shipmentAdapter';
 
-export function RealShipmentsView({ session }: { session: AuthSession }) {
+export function RealShipmentsView({ session, initialTrackingNo, onWarehouse }: { session: AuthSession; initialTrackingNo?: string; onWarehouse?: () => void }) {
   const [rows, setRows] = useState<ShipmentPresentation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -14,7 +15,7 @@ export function RealShipmentsView({ session }: { session: AuthSession }) {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [pickup, setPickup] = useState('');
-  const [trackingNo, setTrackingNo] = useState<string | null>(null);
+  const [trackingNo, setTrackingNo] = useState<string | null>(initialTrackingNo ?? null);
   const [detail, setDetail] = useState<ShipmentPresentation | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -26,7 +27,7 @@ export function RealShipmentsView({ session }: { session: AuthSession }) {
     const controller = new AbortController();
     setLoading(true); setError(null);
     shipmentApi.list(session.branchId!, controller.signal).then((data) => {
-      if (!controller.signal.aborted) setRows(data.map(adaptShipment));
+      if (!controller.signal.aborted) setRows(data.map(row=>adaptShipment(parseScoped<typeof row>(row,session))));
     }).catch((failure: unknown) => {
       if (!controller.signal.aborted) setError(calmError(failure));
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
@@ -38,7 +39,7 @@ export function RealShipmentsView({ session }: { session: AuthSession }) {
     const controller = new AbortController();
     setDetail(null); setDetailError(null); setDetailLoading(true);
     shipmentApi.get(trackingNo, controller.signal).then((data) => {
-      if (!controller.signal.aborted) setDetail(adaptShipment(data));
+      if (!controller.signal.aborted) setDetail(adaptShipment(parseScoped<typeof data>(data,session)));
     }).catch((failure: unknown) => {
       if (!controller.signal.aborted) setDetailError(calmError(failure));
     }).finally(() => { if (!controller.signal.aborted) setDetailLoading(false); });
@@ -54,17 +55,17 @@ export function RealShipmentsView({ session }: { session: AuthSession }) {
   return <div className="shipments-page">
     {trackingNo && <button type="button" onClick={back} className="back-button"><ArrowLeft size={17}/>Back to Shipments</button>}
     <div className="page-heading"><div><p className="context-label">Branch {session.branchId ?? 'Not provided'} manifest</p><h1>{trackingNo ? 'Shipment detail' : 'Shipments'}</h1><p>{trackingNo ? 'The current status and delivery details for this parcel.' : 'A clear view of your parcels, from first booking to final delivery.'}</p></div>{!trackingNo && hasScope && <button type="button" onClick={() => setAttempt(n => n + 1)} disabled={loading} className="btn-secondary"><RefreshCw size={16} className={loading ? 'loading-spin' : ''}/>Refresh list</button>}</div>
-    <div className="read-only-note"><LockKeyhole size={15}/><span>{trackingNo ? 'Read-only record. Shipment changes are unavailable in this workspace.' : 'Read-only workspace. Open a shipment to inspect its details.'}</span></div>
+    <div className="read-only-note"><LockKeyhole size={15}/><span>{trackingNo ? 'Current server record. No unsupported edit, QR or dispatch actions are available.' : 'Open a shipment to inspect its status and delivery details.'}</span></div>
     {!hasScope ? <section role="alert" className="workspace-panel empty-panel"><Package size={28}/><h2>Branch assignment required</h2><p>Ask your team owner to assign an organization and branch, then sign in again.</p></section>
     : trackingNo ? <>
       {detailLoading && <LoadingPanel detail/>}
       {detailError && <FailurePanel title="Shipment detail unavailable" message={detailError} retry={() => { setDetailLoading(true); setDetailAttempt(n => n + 1); }}/>}
-      {!detailLoading && !detailError && detail && <ShipmentDetail shipment={detail}/>}
+      {!detailLoading && !detailError && detail && <><ShipmentDetail shipment={detail}/>{onWarehouse && <div className="api-next"><button className="btn-secondary" onClick={onWarehouse}>Continue to Warehouse</button></div>}</>}
     </> : <>
       {!loading && !error && <ShipmentSummary rows={rows}/>}
       <section aria-label="Shipment filters" className="workspace-panel filter-panel">
         <div className="filter-fields"><label className="search-field"><span className="field-label">Search shipments</span><span className="search-input"><Search size={18}/><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Tracking number, name or address" className="field-input"/></span></label><label><span className="field-label">Delivery status</span><select value={status} onChange={event => setStatus(event.target.value)} className="field-input"><option value="">All delivery statuses</option>{Object.entries(STATUS_LABELS).map(([code,label]) => <option key={code} value={code}>{label}</option>)}</select></label><label><span className="field-label">Pickup state</span><select value={pickup} onChange={event => setPickup(event.target.value)} className="field-input"><option value="">All pickup states</option><option value="READY">READY</option><option value="HELD">HELD</option></select></label></div>
-        <div className="filter-footer"><p role="status">{loading ? 'Loading your branch manifest…' : error ? 'The manifest could not be loaded.' : <><strong>{filtered.length}</strong> of {rows.length} shipments</>}</p><button type="button" onClick={clearFilters} disabled={!hasFilters} className="text-button"><X size={14}/>Clear filters</button></div>
+        <div className="filter-footer"><p role="status">{loading ? 'Loading your branch manifestâ€¦' : error ? 'The manifest could not be loaded.' : <><strong>{filtered.length}</strong> of {rows.length} shipments</>}</p><button type="button" onClick={clearFilters} disabled={!hasFilters} className="text-button"><X size={14}/>Clear filters</button></div>
       </section>
       {loading ? <LoadingPanel/> : error ? <FailurePanel title="Shipment list unavailable" message={error} retry={() => { setLoading(true); setAttempt(n => n + 1); }}/>
       : rows.length === 0 ? <EmptyPanel title="Your branch has no shipments yet" action={() => setAttempt(n => n + 1)} label="Reload shipments">When shipments are available for this branch, they will appear here.</EmptyPanel>
