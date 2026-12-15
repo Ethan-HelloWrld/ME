@@ -2,6 +2,7 @@
 # Open a chat, then ask for an answer, a guide, and a draft.
 # ANSWER matches a tracking number or the words "late today" when AI_API_KEY is empty.
 # A later turn can say "it", then confirm a cancel or a release. "That's all" ends that chat.
+# "stops left" names the courier with the most pending stops today.
 # GUIDE and PREPARE stay fixed sentences and do not call a model.
 # Usage: bash DEE-Go/scripts/test-chat.sh
 
@@ -448,3 +449,103 @@ if [ "$(printf '%s' "$HTTP_BODY" | json_get pickup)" != "READY" ]; then
   exit 1
 fi
 echo "PASS yes releases the hold"
+
+http GET "$ROUTE_URL/routes/pending"
+if [ "$HTTP_CODE" != "400" ]; then
+  echo "FAIL pending without a day expected 400 got $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+echo "PASS pending stops need a day"
+
+FAR="$(python3 -c 'import datetime,sys; print((datetime.date(2099,1,1)+datetime.timedelta(days=int(sys.argv[1])%300)).isoformat())' "$STAMP")"
+NONE="$(python3 -c 'import datetime,sys; print((datetime.date(2099,1,1)+datetime.timedelta(days=400+int(sys.argv[1])%300)).isoformat())' "$STAMP")"
+http POST "$ROUTE_URL/routes" "{
+  \"courierId\": 40,
+  \"serviceDate\": \"$FAR\",
+  \"trackingNos\": [\"DG20990615-0040\", \"DG20990615-0041\"]
+}"
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL route for courier 40 HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+http POST "$ROUTE_URL/routes" "{
+  \"courierId\": 50,
+  \"serviceDate\": \"$FAR\",
+  \"trackingNos\": [\"DG20990615-0050\", \"DG20990615-0051\"]
+}"
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL route for courier 50 HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+http POST "$ROUTE_URL/routes" "{
+  \"courierId\": 90,
+  \"serviceDate\": \"$FAR\",
+  \"trackingNos\": [\"DG20990615-0090\"]
+}"
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL route for courier 90 HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+http GET "$ROUTE_URL/routes/pending?day=$FAR"
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL pending leader HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+if ! printf '%s' "$HTTP_BODY" | python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+sys.exit(0 if body.get("courierId") == 40 and body.get("pendingStops") == 2 else 1)
+'; then
+  echo "FAIL pending leader $HTTP_BODY"
+  exit 1
+fi
+echo "PASS courier 40 leads a tie on $FAR"
+
+http GET "$ROUTE_URL/routes/pending?day=$NONE"
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL empty pending HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+if ! printf '%s' "$HTTP_BODY" | python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+sys.exit(0 if body.get("courierId") is None and body.get("pendingStops") == 0 else 1)
+'; then
+  echo "FAIL empty pending $HTTP_BODY"
+  exit 1
+fi
+echo "PASS a day with no pending stops names nobody"
+
+TODAY="$(date +%Y-%m-%d)"
+http GET "$ROUTE_URL/routes/pending?day=$TODAY"
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL today pending HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+STOPS_SENTENCE="$(printf '%s' "$HTTP_BODY" | python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+courier = body.get("courierId")
+count = body.get("pendingStops") or 0
+if courier is None or count <= 0:
+    print("No courier has stops left today.")
+elif count == 1:
+    print("Courier %d has 1 stop left, the most today." % int(courier))
+else:
+    print("Courier %d has %d stops left, the most today." % (int(courier), int(count)))
+')"
+http POST "$AI_URL/chats" '{"userId":1,"mode":"ANSWER","message":"Which courier has the most stops left?"}'
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL stops chat HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+expect_last "$STOPS_SENTENCE"
+echo "PASS the chat reports who has the most stops left"
+
+http POST "$AI_URL/chats" '{"userId":1,"mode":"GUIDE","message":"Which courier has the most stops left?"}'
+if [ "$HTTP_CODE" != "200" ]; then
+  echo "FAIL stops guide HTTP $HTTP_CODE $HTTP_BODY"
+  exit 1
+fi
+expect_last "Do this yourself in the console. You asked: Which courier has the most stops left?"
+echo "PASS a stops question in guide keeps the fixed reply"

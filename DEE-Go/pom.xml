@@ -50,6 +50,7 @@
         <dotenv-java.version>3.0.0</dotenv-java.version>
         <aws-sdk.version>2.29.45</aws-sdk.version>
         <openpdf.version>2.0.3</openpdf.version>
+        <rocketmq.version>5.3.1</rocketmq.version>
     </properties>
 
     <dependencyManagement>
@@ -112,6 +113,11 @@
                 <groupId>com.github.librepdf</groupId>
                 <artifactId>openpdf</artifactId>
                 <version>${openpdf.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.rocketmq</groupId>
+                <artifactId>rocketmq-client</artifactId>
+                <version>${rocketmq.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

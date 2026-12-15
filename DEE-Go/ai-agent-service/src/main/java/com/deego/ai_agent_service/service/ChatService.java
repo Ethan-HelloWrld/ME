@@ -47,6 +47,7 @@ public class ChatService {
     private final ChatModel chatModel;
     private final String shipmentUrl;
     private final String analyticsUrl;
+    private final String routingUrl;
 
     public ChatService(ChatSessionMapper sessionMapper,
             ChatMessageMapper messageMapper,
@@ -54,7 +55,8 @@ public class ChatService {
             RestClient.Builder restClientBuilder,
             ChatModel chatModel,
             @Value("${shipment.service-url:http://localhost:8082}") String shipmentUrl,
-            @Value("${analytics.service-url:http://localhost:8089}") String analyticsUrl) {
+            @Value("${analytics.service-url:http://localhost:8089}") String analyticsUrl,
+            @Value("${routing.service-url:http://localhost:8086}") String routingUrl) {
         this.sessionMapper = sessionMapper;
         this.messageMapper = messageMapper;
         this.objectMapper = objectMapper;
@@ -62,6 +64,7 @@ public class ChatService {
         this.chatModel = chatModel;
         this.shipmentUrl = shipmentUrl;
         this.analyticsUrl = analyticsUrl;
+        this.routingUrl = routingUrl;
     }
 
     @Transactional
@@ -134,6 +137,9 @@ public class ChatService {
         if ("LATE_TODAY".equals(ask.action)) {
             return lateToday();
         }
+        if ("MOST_STOPS_LEFT".equals(ask.action)) {
+            return mostStopsLeft();
+        }
         if ("CANCEL".equals(ask.action)) {
             trace.put("pending", "CANCEL");
             return "Cancel parcel " + ask.trackingNo + "? Confirm before it is cancelled.";
@@ -182,6 +188,9 @@ public class ChatService {
         String action = choice.getAction();
         if ("LATE_TODAY".equals(action)) {
             return Understood.lateToday("model");
+        }
+        if ("MOST_STOPS_LEFT".equals(action)) {
+            return Understood.mostStopsLeft("model");
         }
         if ("NONE".equals(action)) {
             return Understood.none("model");
@@ -252,6 +261,9 @@ public class ChatService {
         }
         if (lower.contains("late today")) {
             return Understood.lateToday("words");
+        }
+        if (lower.contains("stops left")) {
+            return Understood.mostStopsLeft("words");
         }
         return Understood.none("words");
     }
@@ -373,6 +385,31 @@ public class ChatService {
             });
         } catch (Exception ex) {
             return Map.of();
+        }
+    }
+
+    private String mostStopsLeft() {
+        try {
+            Map<String, Object> body = http.get()
+                    .uri(routingUrl + "/routes/pending?day=" + LocalDate.now())
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<Map<String, Object>>() {
+                    });
+            Object pending = body == null ? null : body.get("pendingStops");
+            if (!(pending instanceof Number countValue)) {
+                return "Routes did not answer.";
+            }
+            int count = countValue.intValue();
+            Object courier = body.get("courierId");
+            if (!(courier instanceof Number courierId) || count <= 0) {
+                return "No courier has stops left today.";
+            }
+            if (count == 1) {
+                return "Courier " + courierId.longValue() + " has 1 stop left, the most today.";
+            }
+            return "Courier " + courierId.longValue() + " has " + count + " stops left, the most today.";
+        } catch (Exception ex) {
+            return "Routes did not answer.";
         }
     }
 
@@ -548,6 +585,10 @@ public class ChatService {
 
         private static Understood lateToday(String source) {
             return new Understood("LATE_TODAY", null, source);
+        }
+
+        private static Understood mostStopsLeft(String source) {
+            return new Understood("MOST_STOPS_LEFT", null, source);
         }
 
         private static Understood cancel(String trackingNo, String source) {

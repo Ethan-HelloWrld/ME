@@ -5,6 +5,7 @@ import com.deego.routing_service.dto.ActualStopRequest;
 import com.deego.routing_service.dto.CreateProposalRequest;
 import com.deego.routing_service.dto.CreateRouteRequest;
 import com.deego.routing_service.dto.MapResponse;
+import com.deego.routing_service.dto.MostPendingResponse;
 import com.deego.routing_service.dto.ProposalResponse;
 import com.deego.routing_service.dto.RouteLoadResponse;
 import com.deego.routing_service.dto.RouteResponse;
@@ -66,6 +67,11 @@ public class RoutingController {
     @GetMapping("/summary")
     public StopSummaryResponse stopSummary(@RequestParam LocalDate day) {
         return routingService.stopSummary(day);
+    }
+
+    @GetMapping("/pending")
+    public MostPendingResponse mostPending(@RequestParam LocalDate day) {
+        return routingService.mostPending(day);
     }
 
     @PostMapping("/stops/actual")

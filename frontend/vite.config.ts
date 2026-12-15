@@ -22,7 +22,7 @@ export default defineConfig(({mode}) => {
           name: 'DEE-Go Delivery Operations',
           short_name: 'DEE-Go',
           description:
-            'Authenticated branch delivery operations through the DEE-Go Gateway.',
+            'Last-mile delivery workspace for booking, warehouse, routes, and courier delivery.',
           theme_color: '#0f172a',
           background_color: '#f8fafc',
           display: 'standalone',

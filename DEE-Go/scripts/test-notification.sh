@@ -57,13 +57,20 @@ if [ "$HTTP_CODE" != "200" ]; then
   exit 1
 fi
 
-http GET "$NOTIFY_URL/notifications?target=$TRACKING"
-MATCH="$(printf '%s' "$HTTP_BODY" | python3 -c '
+MATCH=no
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+  http GET "$NOTIFY_URL/notifications?target=$TRACKING"
+  MATCH="$(printf '%s' "$HTTP_BODY" | python3 -c '
 import json, sys
 rows = json.load(sys.stdin)
 hit = [r for r in rows if r.get("templateKey") == "SCAN_ARRIVED" and r.get("channel") == "WS" and r.get("status") == "SENT"]
 print("yes" if hit else "no")
 ')"
+  if [ "$MATCH" = "yes" ]; then
+    break
+  fi
+  sleep 1
+done
 if [ "$MATCH" != "yes" ]; then
   echo "FAIL expected a SENT WS SCAN_ARRIVED message got $HTTP_BODY"
   exit 1

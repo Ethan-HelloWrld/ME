@@ -15,8 +15,13 @@ x-app: &app
     SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: "1"
     JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
     JAVA_TOOL_OPTIONS: "-Xmx128m -XX:ActiveProcessorCount=2"
-  # These apps do not wait for Nacos. Start Nacos on its own, wait until
-  # port 8848 is healthy, then recreate the apps so they can register.
+    # Liveness ignores a slow Nacos client. The full health check includes
+    # discovery, and a timeout on port 9848 would mark a live service unhealthy.
+    MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+    MANAGEMENT_HEALTH_LIVENESSSTATE_ENABLED: "true"
+    MANAGEMENT_HEALTH_READINESSSTATE_ENABLED: "true"
+    # These apps do not wait for Nacos. Start Nacos on its own, wait until
+    # port 8848 is healthy, then recreate the apps so they can register.
   depends_on:
     mysql:
       condition: service_healthy
@@ -24,7 +29,7 @@ x-app: &app
     test:
       [
         "CMD-SHELL",
-        "curl -fsS http://localhost:$${PORT}/actuator/health > /dev/null",
+        "curl -fsS http://localhost:$${PORT}/actuator/health/liveness > /dev/null",
       ]
     interval: 15s
     timeout: 5s
@@ -122,6 +127,44 @@ services:
       retries: 20
     restart: unless-stopped
 
+  # Scan events. Nameserver heap stays 128m. Broker heap stays 256m.
+  # Clients inside the network use the broker's service name.
+  rocketmq-namesrv:
+    image: apache/rocketmq:5.3.1
+    command: ["sh", "mqnamesrv"]
+    environment:
+      JAVA_OPT_EXT: "-Xms128m -Xmx128m -Xmn64m"
+    ports:
+      - "127.0.0.1:9876:9876"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/9876'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+
+  rocketmq-broker:
+    image: apache/rocketmq:5.3.1
+    command: ["sh", "mqbroker", "-n", "rocketmq-namesrv:9876", "-c", "/etc/rocketmq/broker.conf"]
+    environment:
+      NAMESRV_ADDR: rocketmq-namesrv:9876
+      JAVA_OPT_EXT: "-Xms256m -Xmx256m -Xmn128m"
+    volumes:
+      - ./DEE-Go/rocketmq/broker.conf:/etc/rocketmq/broker.conf:ro
+    depends_on:
+      rocketmq-namesrv:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:10911:10911"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/10911'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
   api-gateway:
     <<: *app
     build:
@@ -207,7 +250,7 @@ services:
       test:
         [
           "CMD-SHELL",
-          "curl -fsS http://localhost:$${PORT}/actuator/health > /dev/null",
+          "curl -fsS http://localhost:$${PORT}/actuator/health/liveness > /dev/null",
         ]
       interval: 15s
       timeout: 5s
@@ -230,7 +273,13 @@ services:
       NOTIFICATION_SERVICE_URL: http://notification-service:8087
       ROUTING_SERVICE_URL: http://routing-service:8086
       USER_SERVICE_URL: http://user-service:8081
+      ROCKETMQ_NAMESRV: rocketmq-namesrv:9876
       JAVA_TOOL_OPTIONS: "-Xmx128m -XX:ActiveProcessorCount=2 -Dspring.cloud.openfeign.client.config.notification-service.url=http://notification-service:8087 -Dspring.cloud.openfeign.client.config.routing-service.url=http://routing-service:8086"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rocketmq-broker:
+        condition: service_healthy
     ports:
       - "127.0.0.1:8083:8083"
 
@@ -302,6 +351,12 @@ services:
       AWS_REGION: ${AWS_REGION:-us-east-1}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      ROCKETMQ_NAMESRV: rocketmq-namesrv:9876
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rocketmq-broker:
+        condition: service_healthy
     ports:
       - "127.0.0.1:8087:8087"
 

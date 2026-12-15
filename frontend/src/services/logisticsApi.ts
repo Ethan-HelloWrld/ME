@@ -25,7 +25,7 @@ import {
   inferDistrictFromCoordinates,
 } from './mapProvider';
 
-const STORAGE_KEY = 'deego_sahara_state_v3';
+const STORAGE_KEY = 'deego_workspace_v4';
 
 export function addMinutesToClock(clock: string, minutesToAdd: number): string {
   return addMinutesToClockString(clock, minutesToAdd);
@@ -344,8 +344,7 @@ export const logisticsApi = {
         return seed;
       }
       const parsed = JSON.parse(raw) as LogisticsState;
-      // Ensure backwards hydration if branches missing
-      if (!parsed.branches || parsed.branches.length === 0) {
+      if (!parsed || !Array.isArray(parsed.branches) || !Array.isArray(parsed.shipments)) {
         const seed = createSeedState();
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
         return seed;
